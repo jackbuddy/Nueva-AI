@@ -34,6 +34,7 @@ from intent import is_lunch_question
 import guard
 import lunch_lookup
 import tile_answers
+import about_me
 from prompts import PERSONA_BLOCKS, PERSONA_CALENDAR, PERSONA_LUNCH, PERSONA_SOURCES, SYSTEM_PERSONA, persona_for      # noqa: F401  (the prompt lives in prompts.py)
 import refusal
 import audience
@@ -324,14 +325,10 @@ def smalltalk(q: str) -> str | None:
         return "Hi! I'm Nueva AI. Ask me about courses, the school calendar and game schedules, policies in the handbook, or how to book, register or pay for things."
     if THANKS.match(q):
         return "You're welcome! Ask me anything else about Nueva."
+    if (about := about_me.reply(q)) is not None:         # "no tell me what you can help me with", "how can you help me with applying": no retrieval, no model
+        return about
     if CAPABILITIES.match(q):
-        return ("I'm Nueva AI, an assistant for the Nueva community. I can help with:\n\n"
-                "- Today: what's for lunch, which day type it is, games and events\n"
-                "- Sports and clubs: schedules, teams, when and where clubs meet\n"
-                "- Classes and teachers: who teaches what, blocks, rooms, course details\n"
-                "- The calendar and handbook: breaks, no-school days, policies\n"
-                "- Links: tours, applying, forms and key documents\n\n"
-                "Try \"What's for lunch today?\" or \"When is the next home game?\"")
+        return about_me.GENERAL
     return None
 
 
@@ -579,6 +576,16 @@ def _calendar_question(result: dict) -> bool:
     return False
 
 
+FALLBACK_GENERIC = re.compile(r"\b(help|helps|helping|tell|tells|know|knows|ask|asking|question|questions|info|information|thing|things|stuff|something|anything|everything|can|could|would|please|me|you|us|i|my|want|need|like|do|does|about|with|what|how|why|who|where|when|which|no|yes|ok|okay|hi|hello|hey|thanks|just|tell me)\b", re.I)
+
+
+def _fallback_terms(query: str) -> str:
+    """The words of the question that can name a topic. Words like "help", "tell me" and "what you can" appear in documents about anything, so a question made of
+    nothing else ("no tell me what you can help me with", "Hu") has no topic: quoting the documents that happen to contain them (a dance syllabus) is noise."""
+    left = FALLBACK_GENERIC.sub(" ", query or "")
+    return left if re.search(r"[A-Za-z0-9]{3,}", left) else ""
+
+
 def degraded_answer(sources: list[dict], result: dict | None, reason: str = "llm", wait: float | None = None) -> str:
     """What to show when the model cannot write the answer: the parts of what we already retrieved that answer the question, as plain text
     and links. Only retrieved text (calendar lines for calendar questions, the teaching records, confirmed facts, the best passages of the
@@ -601,6 +608,8 @@ def degraded_answer(sources: list[dict], result: dict | None, reason: str = "llm
     club_first = bool(club_rows) and bool(rag.CLUB_Q.search(query)) and not getattr(result.get("intent"), "sport", None) and getattr(result.get("intent"), "kind", None) != "game"
     if _calendar_question(result) and not club_first:
         events = result["events"]
+        if re.search(r"\bbreaks?\b", query, re.I):         # "all breaks": the breaks, not every no-classes row (an admissions event for one division is not a break)
+            events = [e for e in events if re.search(r"\b(break|recess|holiday|vacation)\b", ((e.get("metadata") or {}).get("summary") or ""), re.I)] or events
         try:
             events = rag.select_events(events, result["intent"], query, 6, result.get("interp"), result.get("today")) or events
         except Exception:
@@ -629,7 +638,8 @@ def degraded_answer(sources: list[dict], result: dict | None, reason: str = "llm
         lines += [f"- [{(d['metadata'].get('title') or 'Link').strip()[:100]}]({d['metadata']['source_url']})" for d in cards[:3]]
         shown = True
     # confirmed facts and the retrieved documents are scored together: a fact about the campus phone number is not an answer about the phone policy
-    passages = [] if subj else rag.best_passages(facts + docs, query, result.get("rare") or [], k=2 if shown else 3)
+    topic_q = _fallback_terms(query)
+    passages = [] if subj or not topic_q else rag.best_passages(facts + docs, topic_q, result.get("rare") or [], k=2 if shown else 3)
     for ps in passages:
         lines.append(f"\n**{ps['title']}**" + (" (may be out of date)" if ps["stale"] else ""))
         lines.append(ps["text"])
@@ -637,7 +647,9 @@ def degraded_answer(sources: list[dict], result: dict | None, reason: str = "llm
             lines.append(f"[Open the document]({ps['url']})")
         shown = True
     if not shown:
-        lines.append("\nI could not find anything relevant to show. You can also browse the Resources and Calendar tabs.")
+        lines.append("\nI could not find anything relevant to show for that. Questions about lunch, the next home game and the next school break still answer instantly, "
+                     "and the Calendar and Resources tabs work without the AI." if reason == "limit" else
+                     "\nI could not find anything relevant to show. You can also browse the Resources and Calendar tabs.")
     return "\n".join(lines)
 
 
@@ -775,13 +787,13 @@ def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None
                 trace.attempt(backup.label, "error", sc, chat_trace.error_kind(sc, type(e).__name__), (time.time() - t_b) * 1000)
             print(f"LLM backup provider failed ({type(e).__name__}); giving up", flush=True)
     wait = min(waits) if waits else 0.0           # the first model to recover is enough
-    if all_rate_limited and _round == 0 and 0 < wait <= 8:
-        print(f"All models rate limited; waiting {wait:.1f}s and retrying once", flush=True)
+    if all_rate_limited and _round < 2 and 0 < wait <= (8 if _round == 0 else 12):    # a per-minute limit usually clears within seconds; a second short wait beats a fallback answer
+        print(f"All models rate limited; waiting {wait:.1f}s and retrying", flush=True)
         time.sleep(wait + 0.3)
         if trace is not None:
             trace.retries += 1
             trace.waited_ms += round((wait + 0.3) * 1000)
-        return _create(msgs, model, stream, _round=1, trace=trace, boost=boost)
+        return _create(msgs, model, stream, _round=_round + 1, trace=trace, boost=boost)
     if all_rate_limited:
         raise HTTPException(429, "The assistant is getting a lot of questions right now - please try again in a few seconds.")
     raise HTTPException(503, "The assistant is temporarily unavailable - please try again in a moment.") from last

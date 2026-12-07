@@ -20,6 +20,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 UNIT = [
+    "test_about_me.py",            # questions about the assistant: fixed reply, no retrieval; topic-less fallbacks quote nothing
     "test_units_core.py",          # cache, qnorm, sanitize, analytics ingestion/trim, freshness, grade helpers
     "test_grounding.py",           # phone numbers, emails and [placeholders] in an answer must come from the retrieved context
     "test_groq_usage.py",          # Groq free-plan tracking: header/429 parsing, rolling 24h picture
