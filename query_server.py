@@ -51,8 +51,9 @@ DATE_ANSWER_TTL = 600           # answers that depend on the calendar go stale q
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 groq_client = Groq(api_key=GROQ_API_KEY, max_retries=0, timeout=40)   # our own fallback chain handles rate limits; SDK retries only add seconds
-import backup_llm
-backup = backup_llm.BackupLLM.from_env()       # optional second provider (off unless BACKUP_LLM_* are set); used only after every Groq model failed
+import llm_providers
+backup = llm_providers.ProviderChain.from_env()      # extra providers after Groq (Cloudflare, GitHub, Gemini, OpenRouter, ...), each on only when its key is set; see llm_providers.py
+SHOW_MODEL_NOTICE = os.getenv("SHOW_MODEL_NOTICE", "0") == "1"   # off: which model wrote an answer is for Insights, not for the visitor
 
 _supabase_client = None
 
@@ -139,6 +140,7 @@ STARTERS = [
 
 
 WARM_TOP = int(os.getenv("WARM_TOP", "30"))
+_no_providers = threading.local()             # set in the warm-up thread: Groq only, never the extra providers
 
 
 def _warm():
@@ -147,6 +149,10 @@ def _warm():
     first rate-limit answer instead of burning quota."""
     if os.getenv("WARMUP_DISABLED"):          # local eval runs: do not spend LLM tokens on warm-up answers
         return
+    if not os.getenv("RENDER") and os.getenv("WARMUP") != "1":
+        print("Warm-up skipped: not on Render (set WARMUP=1 to warm up locally). Local runs share the production Groq key.", flush=True)
+        return
+    _no_providers.on = True                   # warm-up answers questions nobody has asked yet: never spend the extra providers' small free plans on them
     try:
         time.sleep(2)
         if not data_status()["rows"]:
@@ -706,7 +712,9 @@ def _human_wait(secs: float | None) -> str:
 
 
 def switch_notice(trace: Trace | None, used: str | None) -> str:
-    """One plain sentence for the visitor when a backup model wrote the answer ('' when the main model did, or nothing is known)."""
+    """One plain sentence for the visitor when a backup model wrote the answer ('' when the main model did, or nothing is known). Off unless SHOW_MODEL_NOTICE=1."""
+    if not SHOW_MODEL_NOTICE:
+        return ""
     try:
         first = getattr(trace, "requested_model", None)
         if not trace or not used or used == "none" or not first or used == first:
@@ -724,6 +732,26 @@ def switch_notice(trace: Trace | None, used: str | None) -> str:
         return ""
 
 
+def _try_providers(msgs, stream: bool, deadline: float, boost: bool, trace: Trace | None):
+    """The extra providers, in order (llm_providers.ProviderChain). -> (response, label) or None when every one failed or was resting."""
+    def note(label, ok, status, ms, kind):
+        if trace is None:
+            return
+        if ok:
+            trace.attempt(label, "ok", ms=ms)
+        elif kind == "skipped":
+            trace.attempt(label, "skipped", None, "rate_limit", 0)
+        else:
+            trace.attempt(label, "error", status, kind, ms)
+    try:
+        out, label = backup.create(msgs, stream, max(3.0, min(deadline - time.time(), 20.0)), 1100 if boost else 700, note)
+        print(f"LLM answered by provider {label}", flush=True)
+        return out, label
+    except Exception as e:
+        print(f"LLM extra providers all failed or resting ({type(e).__name__}: {str(e)[:120]})", flush=True)
+        return None
+
+
 def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None = None, boost: bool = False):
     """Groq call that moves to the next model on rate limits, missing models, overload or timeouts (each model has its
     own token budget). If every model is rate limited it waits the few seconds Groq asks for and tries once more,
@@ -736,6 +764,15 @@ def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None
     if trace is not None and trace.requested_model is None:
         trace.requested_model = model
     chain = [model] + [x for x in FALLBACK_MODELS if x != model]
+    use_providers = not getattr(_no_providers, "on", False)
+    if _round == 0 and use_providers and backup.allow() and all(_cooling(m)[0] > 2 for m in chain):
+        for m in chain:                          # Groq refused every model moments ago and says when they recover: do not spend a round trip on each
+            if trace is not None:
+                left, lim = _cooling(m)
+                trace.attempt(m, "skipped", None, "rate_limit", 0, left, lim=lim)
+        r = _try_providers(msgs, stream, deadline, boost, trace)
+        if r is not None:
+            return r
     for m in chain:
         cool, cool_lim = _cooling(m)
         if cool and any(not _cooling(x)[0] for x in chain if x != m):
@@ -773,19 +810,10 @@ def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None
             if trace is not None:
                 trace.attempt(m, "error", None, chat_trace.error_kind(None, type(e).__name__), (time.time() - t_a) * 1000)
             print(f"LLM {m} unreachable ({type(e).__name__}); trying next model", flush=True)
-    if backup.allow() and not (trace is not None and trace.hold):
-        t_b = time.time()
-        try:        # every Groq model just failed: one call to the second provider is faster than waiting for a limit to clear
-            out = backup.create(msgs, stream, max(3.0, min(deadline - time.time(), 20.0)), 1100 if boost else 600)
-            if trace is not None:
-                trace.attempt(backup.label, "ok", ms=(time.time() - t_b) * 1000)
-            print(f"LLM answered by the backup provider ({backup.label})", flush=True)
-            return out, backup.label
-        except Exception as e:
-            sc = getattr(e, "status_code", None)
-            if trace is not None:
-                trace.attempt(backup.label, "error", sc, chat_trace.error_kind(sc, type(e).__name__), (time.time() - t_b) * 1000)
-            print(f"LLM backup provider failed ({type(e).__name__}); giving up", flush=True)
+    if use_providers and backup.allow() and not (trace is not None and trace.hold):
+        r = _try_providers(msgs, stream, deadline, boost, trace)
+        if r is not None:
+            return r
     wait = min(waits) if waits else 0.0           # the first model to recover is enough
     if all_rate_limited and _round < 2 and 0 < wait <= (8 if _round == 0 else 12):    # a per-minute limit usually clears within seconds; a second short wait beats a fallback answer
         print(f"All models rate limited; waiting {wait:.1f}s and retrying", flush=True)
@@ -1694,7 +1722,7 @@ def metrics(request: Request, days: int = 7, token: str = "", aud: str = "users"
     sel = aud if aud in ("users", "users_internal", "test_bots", "all") else "users"
     out = analytics.summary(_clamp_days(days), sel, force=bool(refresh))
     out = {**out, "server": {"answer_cache": answer_cache.stats(), "embed_cache": retriever.embed_cache.stats(), "embedding": "supabase-edge:gte-small",
-                             "llm_model": LLM_MODEL, "fallbacks": FALLBACK_MODELS, "groq_live": groq_usage.snapshot(), "inflight": chat_trace.inflight_now(), "uptime_s": round(time.time() - chat_trace.BOOT_TS),
+                             "llm_model": LLM_MODEL, "fallbacks": FALLBACK_MODELS, "groq_live": groq_usage.snapshot(), "providers": backup.status(), "inflight": chat_trace.inflight_now(), "uptime_s": round(time.time() - chat_trace.BOOT_TS),
                              "rss_mb": chat_trace.rss_mb()}}
     return out
 
@@ -1744,6 +1772,23 @@ def metrics_mark(body: MarkBody, request: Request, token: str = ""):
         return analytics.mark(body.id, body.audience, body.note)
     except KeyError:
         raise HTTPException(404, "Unknown browser id (the list may have changed; reload it).")
+
+
+_providers_check_at = 0.0
+
+
+@app.post("/api/metrics/providers-check")
+def metrics_providers_check(request: Request, token: str = ""):
+    """'Test providers' on Insights: one tiny request per configured extra provider (key accepted, model name right, reachable). Admin only; once per 30 s."""
+    _check_token(request, token)
+    global _providers_check_at
+    now = time.time()
+    if now - _providers_check_at < 30:
+        raise HTTPException(429, "Checked a moment ago; wait a few seconds.")
+    _providers_check_at = now
+    if not backup.configured:
+        return {"results": [], "note": "No extra providers are configured yet. Add a provider key in the backend's environment (Render)."}
+    return {"results": backup.check(), "providers": backup.status()}
 
 
 @app.post("/api/metrics/groq-check")

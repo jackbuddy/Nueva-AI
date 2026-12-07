@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card, fmtInt, fmtPct, Meter, Pill } from './ui';
 import { Overview, type Ctx } from './sections';
 import { OPEN_KEY } from './watch';
+import { AvailabilityCard, attentionItems } from './availability';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The Overview tab as a hub: what needs attention right now (Groq limit, suspicious browsers, the wall, answers to review, errors), then the usage numbers.
@@ -35,6 +36,7 @@ export function Hub(ctx: Ctx) {
   const degradedRate = c.chats ? c.degraded / c.chats : 0;
 
   const items: Item[] = [];
+  for (const x of attentionItems(m)) items.push({ ...x, tab: undefined });
   if (g && g.level !== 'ok') items.push({ tone: g.level === 'degraded' ? 'bad' : 'warn', title: 'Groq limit', detail: g.headline, tab: 'groq', cta: 'Open Groq limit' });
   else if (worst && (worst.pct ?? 0) >= 0.8) items.push({ tone: 'warn', title: `${worst.model} is at ${fmtPct(worst.pct)} of its daily limit`, detail: worst.exhaust_eta ? 'At the current pace it runs out within 24 hours.' : undefined, tab: 'groq', cta: 'Open Groq limit' });
   if (reserve) items.push({ tone: 'warn', title: 'Reserve mode is on', detail: 'Capacity is nearly used, so only light users in good standing get model answers.', tab: 'watch', cta: 'Open Watch list' });
@@ -61,6 +63,8 @@ export function Hub(ctx: Ctx) {
           ))}
         </ul>
       </Card>
+
+      <AvailabilityCard {...ctx} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Groq free plan, last 24 hours" right={go && <button type="button" onClick={() => go('groq')} className="tap-box rounded-lg px-2 py-1 text-xs font-semibold underline">Details</button>}>

@@ -142,6 +142,8 @@ def section(events, now: datetime, limits: dict | None = None) -> dict:
             continue
         p = e.p or {}
         model = p.get("model")
+        if model and ":" in str(model):        # an extra provider (llm_providers labels are "name:model"): not part of the Groq free-plan budget
+            model = None
         bucket = hours.get(lo + timedelta(hours=min(23, int((t - lo).total_seconds() // 3600))))
         if model and p.get("pt") is not None:
             any_token_event = True
@@ -171,6 +173,8 @@ def section(events, now: datetime, limits: dict | None = None) -> dict:
         elif p.get("fb") and t >= half_hour_ago:
             status_recent["fallback"] += 1
         for a in (p.get("attempts") or []):
+            if ":" in str(a.get("m") or ""):
+                continue
             if a.get("s") == 429 or a.get("k") == "rate_limit":
                 per[a.get("m") or "unknown"]["cutoffs"] += 1
                 if bucket is not None:

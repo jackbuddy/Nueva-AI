@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import audience as A
 import groq_usage
+import availability
 from chat_trace import topic_of
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -521,6 +522,7 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
     system = system_section(events, ew, chats_w, show, bucket_keys, bucket_labels, bkey, now, hourly)
     token_bd = token_breakdown(ew)
     groq = groq_usage.section(events, now)           # rolling 24 h per model; every audience counts (tests and warm-ups spend the same free quota)
+    avail = availability.section(events, now)        # who wrote each answer that needed a model (Groq, an extra provider) and how many got the fallback
 
     # ---- recent -----------------------------------------------------------------
     recent = []
@@ -541,7 +543,7 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
             "first_event": events[0].t.isoformat() if events else None, "last_event": events[-1].t.isoformat() if events else None}
     return {"meta": meta, "health": health or {}, "kpis": {"cur": cur, "prev": prev}, "series": series, "adoption": adoption, "funnel": funnel,
             "first_time": first_time, "sources": sources, "no_interaction": no_interaction, "cohorts": cohorts, "retention": overall, "usage": usage, "today": today_tl, "engagement": engagement,
-            "content": content, "quality": quality, "system": system, "groq": groq, "token_breakdown": token_bd, "recent": recent, "audiences": audiences, "notes": notes, "diagnostics": diagnostics,
+            "content": content, "quality": quality, "system": system, "groq": groq, "availability": avail, "token_breakdown": token_bd, "recent": recent, "audiences": audiences, "notes": notes, "diagnostics": diagnostics,
             "top_questions": [[q["key"], q["n"]] for q in top_questions]}
 
 

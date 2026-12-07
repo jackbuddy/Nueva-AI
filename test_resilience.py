@@ -327,6 +327,7 @@ def primary_dead(m, s):
 
 fake = FakeGroq(primary_dead)
 qs.groq_client = fake
+qs.SHOW_MODEL_NOTICE = True          # the notice is off in production (SHOW_MODEL_NOTICE); its wording is still checked here
 r, evs = stream_q(Q_DOC)
 kinds = [e for e, _ in evs]
 notes = [d for e, d in evs if e == "notice"]
@@ -340,6 +341,10 @@ check("and the notice still appears", [d for e, d in evs if e == "notice"])
 qs._cooldown.clear(); qs.answer_cache.clear(); qs._hits.clear()
 r2 = client.post("/api/chat", json={"query": "What are the school's visitor rules?"})
 check("non-streaming answers carry the same notice", r2.status_code == 200 and "daily limit" in (r2.json().get("notice") or "") and not r2.json().get("degraded"), r2.text[:200])
+qs.SHOW_MODEL_NOTICE = False
+qs._cooldown.clear(); qs.answer_cache.clear(); qs._hits.clear()
+r, evs = stream_q("What are the school's parking rules?")
+check("with the notice off (the default) a backup answer reads like any other: no notice event", not [d for e, d in evs if e == "notice"] and "Backup model answer in full." in text_of(evs), [e for e, _ in evs])
 reset()
 qs.groq_client = FakeGroq(lambda m, s: (_ for _ in ()).throw(tpd_err()))
 r, evs = stream_q(Q_CAL)

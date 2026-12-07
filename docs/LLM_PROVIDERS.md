@@ -1,33 +1,96 @@
-# Model providers: how answers are generated, and what to do when the free plan is not enough
+# Model providers: who writes the answers, and how to make sure someone always can
 
-## Today
-Answers come from Groq, in this order: `openai/gpt-oss-120b`, then `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b` (`LLM_MODEL`, `LLM_FALLBACKS`). Each model has its own
-token budget on the free plan, so a rate limit on one moves the question to the next. If every model is limited, the visitor gets the retrieved facts as a plain answer
-(`degraded_answer`) and a short note. The Insights page shows how often that happens.
+## How an answer is written
 
-## Optional second provider (new, off by default)
-`backup_llm.py` adds one more step: after every Groq model has failed, one call to a second OpenAI-compatible provider, which is faster than waiting for a limit to clear.
-Set these in the backend's environment (Render) to turn it on; leave any unset and nothing changes:
+```
+question
+  ├─ no model needed: canned replies, lunch, the home-screen questions, cached answers, teacher/day lookups  → answered instantly, costs nothing
+  └─ needs a model: retrieval builds the prompt (about 3,000-3,600 tokens), then the first model that answers writes it:
+       1. Groq free plan     openai/gpt-oss-120b → openai/gpt-oss-20b → qwen/qwen3.8-27b       (LLM_MODEL, LLM_FALLBACKS)
+       2. extra providers    in LLM_PROVIDER_ORDER, each only if its key is set                   (llm_providers.py)
+       3. a short wait       if Groq's refusals were per-minute limits of a few seconds, wait and try 1-2 again
+       4. fallback           the retrieved facts and links, with an honest note                    (degraded_answer)
+```
+
+Every model gets the same prompt: the same retrieved records, persona and rules, so the database is used the same way whoever writes the answer. Their
+output goes through the same checks (grounded contacts, leak guard, format rules). `<think>` reasoning text is removed. The visitor is not told which model
+wrote the answer (set `SHOW_MODEL_NOTICE=1` to show the old "switched to a backup model" line); Insights shows it.
+
+## What the free plans give (checked December 2026; they change often, so check each provider's page)
+
+| Provider | Free amount | Train on prompts? | Fit for Nueva AI |
+|---|---|---|---|
+| Groq (current) | about 200k tokens a day per model, 3 models: roughly 55-60 answers each | no | the primary |
+| Cloudflare Workers AI | 10,000 Neurons a day (a few hundred short answers on Llama 3.3 70B) | no | good first backup |
+| GitHub Models | about 150 requests a day for gpt-4.1-mini (depends on your Copilot plan) | no | good second backup, if still offered on your account |
+| OpenRouter `:free` models | 50 requests a day, 1,000 a day after a one-time $10 credit purchase | depends on the upstream; can be restricted in its privacy settings | good with the $10 credit |
+| Google Gemini (AI Studio) | Flash-Lite about 500 a day; Flash about 20 a day | **yes on the free plan**; the API terms require users to be 18+ | see the warning below |
+| Cerebras | trial credit only, then paid | no | optional |
+| SambaNova | about 20 requests a day | | too small |
+| Mistral, Hugging Face | free API calls refused since November 2026 | | not usable |
+
+**The honest arithmetic.** On the busiest day so far (December 2) about 90 questions needed a model. Groq's three free models cover roughly 170 answers a day; Cloudflare,
+GitHub and OpenRouter-with-credit add several hundred more. That covers today's traffic with room to spare, but free plans have per-minute limits, outages and
+policy changes, so "free only" can never promise zero fallbacks. The one thing that does: a **pay-as-you-go Groq key as the last step** (`GROQ_PAID_API_KEY`).
+It runs the same models at about $0.0006 per answer (1,000 answers ≈ $0.60) and its daily cap (`GROQ_PAID_DAILY_CALLS`, default 2,000) bounds the bill. Most days it
+is never reached.
+
+**Students and data.** Visitors include minors. Google's Gemini API terms set an 18+ age rule and the free plan may use prompts to improve Google's products, so do
+not put a free Gemini key in front of students without checking the current terms (a billed Gemini key is not used for training). Prefer providers marked "no"
+above; for OpenRouter, turn off providers that train on prompts in its privacy settings.
+
+## Recommended setup
+
+Order (the default `LLM_PROVIDER_ORDER`): `cloudflare, github, cerebras, custom1-4, openrouter, gemini, groq_paid`. Only providers with keys are used, so this works
+as it is; you only add keys.
+
+1. **Cloudflare Workers AI** (free, no training). dash.cloudflare.com → sign up → Workers AI. My Profile → API Tokens → Create Token → the "Workers AI" template; copy
+   the token and your Account ID (on the Workers AI page). Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+2. **GitHub Models** (free, no training). github.com → Settings → Developer settings → Personal access tokens (fine-grained) → a token with the "Models: read" permission.
+   Set `GITHUB_MODELS_TOKEN`.
+3. **OpenRouter** (optional; much better with $10 credit). openrouter.ai → Keys → create a key; Settings → Privacy: turn off providers that may train on inputs. Set
+   `OPENROUTER_API_KEY`, and after buying $10 credit `OPENROUTER_DAILY_CALLS=1000`.
+4. **Paid Groq safety net** (recommended; cents a month). console.groq.com → Billing: switch the organization to pay-as-you-go and set a spending limit; create a second key.
+   Set `GROQ_PAID_API_KEY` (and `GROQ_PAID_DAILY_CALLS` if 2,000 is not right). Groq's plan applies to a whole organization: if you upgrade the organization the
+   current key belongs to, that key becomes billed too (higher limits, no more free answers). To keep the free plan as step 1, create the paid key in a second organization.
+5. **Gemini**: only after reading the warning above. aistudio.google.com → Get API key. Set `GEMINI_API_KEY`.
+
+All variables go in **Render → the backend service → Environment**, never in the repository. After saving, Render restarts the service. Then open **Insights → Overview
+→ AI availability → Test providers**: each provider should say OK. Before trusting a new provider with real visitors, run locally (with the same keys in `.env`):
+
+    python scripts/check_providers.py
+
+It sends six real questions through the production prompt to Groq and to each provider and prints the answers side by side. Drop any provider whose answers ignore
+the context or invent details.
+
+## All variables
 
 | Variable | Meaning |
 |---|---|
-| `BACKUP_LLM_BASE_URL` | the provider's OpenAI-compatible endpoint, for example `https://.../v1` |
-| `BACKUP_LLM_API_KEY` | its key (environment only, never in the repository) |
-| `BACKUP_LLM_MODEL` | the model name to request |
-| `BACKUP_LLM_DAILY_CALLS` | optional cap per rolling 24 hours (default 300), so a surge cannot run up a bill |
+| `LLM_PROVIDER_ORDER` | order of the extra providers (comma list of names), default above |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Workers AI |
+| `GITHUB_MODELS_TOKEN` | GitHub Models |
+| `GEMINI_API_KEY` | Google Gemini (OpenAI-compatible endpoint) |
+| `OPENROUTER_API_KEY` | OpenRouter |
+| `CEREBRAS_API_KEY` | Cerebras |
+| `GROQ_PAID_API_KEY` | a billed Groq key, the last step |
+| `BACKUP_LLM_BASE_URL`, `_API_KEY`, `_MODEL`, `_DAILY_CALLS` (and `BACKUP_LLM_2_…` to `_4_`) | any other OpenAI-compatible endpoint (custom1-custom4) |
+| `<NAME>_MODEL` | change a provider's model, e.g. `GEMINI_MODEL`, `CLOUDFLARE_MODEL`, `OPENROUTER_MODEL` |
+| `<NAME>_DAILY_CALLS` | cap per rolling 24 hours (defaults: Cloudflare 300, GitHub 150, Gemini 500, OpenRouter 50, Cerebras 1,000, paid Groq 2,000) |
+| `<NAME>_RPM` | calls per minute before the provider is skipped |
+| `SHOW_MODEL_NOTICE` | `1` shows visitors a line when a backup wrote the answer (off by default) |
 
-Behaviour worth knowing:
-- The backup answers are labelled `backup:<model>` in analytics and trigger the same "answered by a backup model" notice as a Groq fallback.
-- A visitor who is held by the per-browser or reserved-capacity limits never reaches the backup, so abuse cannot spend it.
-- A failing backup still ends in the normal friendly error. Every attempt is counted against the cap, even a failed one.
-- Student questions go to whichever provider answers, so before using one for the school, check its data terms (no training on inputs, retention) as well as its price.
+## How the free plans are protected
 
-## Estimating cost (do the arithmetic with the provider's current price list)
-Per answer the prompt is about 2,500 to 3,500 tokens (the trimmed prompt plus about five retrieved records) and the reply 150 to 400. So
-`cost per answer = (prompt tokens x input price + reply tokens x output price)`, and `monthly cost = cost per answer x answers per month`. Cached answers cost nothing,
-and a third or more of questions repeat, so measure real answers per month from Insights before quoting a number to anyone.
+- A provider is skipped **before** calling it when it is over its per-minute or daily count, when its last response said its remaining requests are 0, or while it rests.
+- A refusal puts it to rest: for its `Retry-After`, a minute for a per-minute limit, an hour for a daily quota, 30 seconds for an outage or a bad key.
+- When Groq refused all three models moments ago, the request goes straight to the providers instead of spending a round trip on each Groq model.
+- Visitors held by the per-browser limits or reserve mode never reach any provider, so one person cannot spend the backups.
+- Counts live in memory: a restart forgets them, and the provider's own 429 then puts it to rest again.
 
-## Next steps if usage grows
-1. Move the primary model to a paid plan on the same provider (higher limits, no code change).
-2. Turn on the backup provider above.
-3. Pre-compute answers for the most repeated factual questions (the answer cache already holds them for hours; a nightly warm-up would make the first asker free too).
+## Seeing it
+
+**Insights → Overview → AI availability** shows, for the last 24 hours and 7 days: the share of questions that needed a model and got a real answer, who wrote them
+(Groq or each provider), the fallbacks per hour, each provider's calls against its cap, whether it is ready, resting or rejecting (bad key or model name), its last
+error, and the recent questions that still got a fallback. "Needs attention" lists fallbacks in the last 30 minutes and providers that reject requests.
+The Groq limit tab keeps showing Groq's own free-plan budget; provider answers are not counted against it.
