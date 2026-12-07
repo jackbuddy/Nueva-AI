@@ -5,6 +5,8 @@
                                           # Run nightly in CI; needs SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (steps that need them say so and skip).
     python scripts/run_tests.py all      # both
     python scripts/run_tests.py check    # only verify that every test_*.py is assigned to a tier (a new test cannot be forgotten)
+    add --coverage to unit/slow/all to measure line+branch coverage of the backend (needs `pip install coverage`); the combined text, HTML
+    and XML reports are written to docs/coverage/ (see docs/TESTING.md)
 
 Each test file is a stand-alone script (they share a PASS/FAIL print style, not a framework); a file passes when it exits 0. Files run one at
 a time, each in its own process, so no module state leaks between them. Add a new test file to a tier below; `check` (and CI) fails if you forget.
@@ -41,6 +43,12 @@ UNIT = [
     "test_data_coverage.py",
     "test_quality_fixes.py",
     "test_calendar.py",
+    "test_answer_store.py",         # white box: the L2 answer cache (circuit breaker, read timeout, freshness cut-off, write queue)
+    "test_embedder.py",            # white box: embedding client retries, batch splitting, auth failure (fake HTTP client)
+    "test_chunker.py",             # white box: chunking, heading trails, overlap, near-duplicates, freshness annotation
+    "test_canonical.py",           # subsystem: every canonical list builder on synthetic sources, incl. a real .xlsx
+    "test_links.py",               # unit + subsystem: link classification, secret stripping, registry build, link cards
+    "test_adversarial.py",         # adversarial: attack corpus + evasions + look-alikes through guard, strikes, scrub, leak check and the API
 ]
 # (name, command) pairs that need the live index or the deployed site
 SLOW = [
@@ -53,6 +61,23 @@ NEEDS_DB = {"test_resilience.py", "test_llm_failures.py", "eval_retrieval.py", "
 ENV = {**os.environ, "ANALYTICS_DISABLED": "1", "WARMUP_DISABLED": "1", "ANSWER_L2_DISABLED": "1", "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", "ci-offline-dummy")}
 
 
+COVERAGE = "--coverage" in sys.argv
+if COVERAGE:
+    sys.argv.remove("--coverage")
+
+
+def coverage_reports() -> None:
+    """Merge the per-process data files and write the text, HTML and XML reports."""
+    cov = [sys.executable, "-m", "coverage"]
+    os.makedirs(os.path.join(ROOT, "docs", "coverage"), exist_ok=True)
+    subprocess.run([*cov, "combine", "--rcfile=.coveragerc", "--keep", "data/coverage"], cwd=ROOT, capture_output=True)
+    with open(os.path.join(ROOT, "docs", "coverage", "report.txt"), "w") as f:
+        subprocess.run([*cov, "report", "--rcfile=.coveragerc", "--sort=cover"], cwd=ROOT, stdout=f)
+    subprocess.run([*cov, "html", "--rcfile=.coveragerc", "-q"], cwd=ROOT, capture_output=True)
+    subprocess.run([*cov, "xml", "--rcfile=.coveragerc", "-q", "-o", "docs/coverage/coverage.xml"], cwd=ROOT, capture_output=True)
+    print(open(os.path.join(ROOT, "docs", "coverage", "report.txt")).read().splitlines()[-1], flush=True)
+
+
 def unassigned() -> list[str]:
     known = set(UNIT) | {c[0] for _, c in SLOW}
     return sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT, "test_*.py")) if os.path.basename(f) not in known)
@@ -63,7 +88,8 @@ def run(label: str, argv: list[str], skip_reason: str = "") -> bool:
         print(f"SKIP  {label}: {skip_reason}", flush=True)
         return True
     t = time.time()
-    p = subprocess.run([sys.executable, *argv], cwd=ROOT, env=ENV, capture_output=True, text=True)
+    cmd = [sys.executable, "-m", "coverage", "run", "--rcfile=.coveragerc", *argv] if COVERAGE else [sys.executable, *argv]
+    p = subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True)
     ok = p.returncode == 0
     print(f"{'PASS' if ok else 'FAIL'}  {label}  ({time.time() - t:.0f}s)", flush=True)
     if not ok:
@@ -85,10 +111,14 @@ def main() -> int:
         return 0
     have_db = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY")) or os.path.exists(os.path.join(ROOT, ".env"))
     results = []
+    if COVERAGE:
+        subprocess.run([sys.executable, "-m", "coverage", "erase", "--rcfile=.coveragerc"], cwd=ROOT, capture_output=True)
     if tier in ("unit", "all"):
         results += [run(f, [f]) for f in UNIT]
     if tier in ("slow", "all"):
         results += [run(label, argv, "" if (have_db or label not in NEEDS_DB) else "no Supabase credentials") for label, argv in SLOW]
+    if COVERAGE:
+        coverage_reports()
     bad = results.count(False)
     print(f"\n{len(results) - bad}/{len(results)} test files passed" + (f", {bad} FAILED" if bad else ""))
     return 1 if bad else 0

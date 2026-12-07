@@ -1,0 +1,40 @@
+
+> test:coverage
+> c8 --reporter=text --reporter=html --reporter=lcov --report-dir=docs/coverage/frontend --include="lib/**/*.ts" --exclude="**/*.test.*" npm run test:logic
+
+
+> test:logic
+> for f in scripts/*.test.mjs; do node --experimental-strip-types "$f" || exit 1; done
+
+(node:39519) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jacbudd/Developer/NuevAI/lib/calendar.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jacbudd/Developer/NuevAI/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+11 calendar-logic checks passed
+(node:39520) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jacbudd/Developer/NuevAI/lib/calendar.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jacbudd/Developer/NuevAI/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+20 calendar-teams tests passed
+(node:39521) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jacbudd/Developer/NuevAI/lib/feedback-logic.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jacbudd/Developer/NuevAI/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+feedback-logic: 25 passed
+(node:39523) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jacbudd/Developer/NuevAI/lib/ux-logic.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/jacbudd/Developer/NuevAI/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+47 passed
+6 passed
+-------------------|---------|----------|---------|---------|---------------------------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s                     
+-------------------|---------|----------|---------|---------|---------------------------------------
+All files          |   83.02 |    86.45 |   76.47 |   83.02 |                                       
+ analytics.ts      |   47.32 |    22.22 |   28.57 |   47.32 | ...27,131-133,135-146,149-153,167-224 
+ calendar.ts       |   91.13 |    92.94 |   78.94 |   91.13 | 64-65,87-91,152-158                   
+ feedback-logic.ts |     100 |    86.53 |   91.66 |     100 | 45,66-67,96,99,108                    
+ starters.ts       |     100 |      100 |     100 |     100 |                                       
+ ux-logic.ts       |     100 |    97.77 |     100 |     100 | 162-163,187                           
+ visit.ts          |   89.78 |     75.6 |   77.27 |   89.78 | 73-76,80-82,106-108,123-126           
+-------------------|---------|----------|---------|---------|---------------------------------------

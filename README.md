@@ -19,6 +19,7 @@ eval_retrieval.py          retrieval regression checks (python eval_retrieval.py
 | Quick start, hosting, automations | this file |
 | Ingestion pipeline, stages, flags | [pipeline/README.md](pipeline/README.md) |
 | Abuse wall (strikes), reserved capacity, Groq limit, Watch list | [docs/ABUSE_AND_QUOTA.md](docs/ABUSE_AND_QUOTA.md) |
+| Test types with examples, how to run them, coverage report | [docs/TESTING.md](docs/TESTING.md) (report: [docs/coverage/report.txt](docs/coverage/report.txt)) |
 | Quality evals | README sections "Quality eval" and "Natural-language understanding"; baselines in `eval/baselines/` |
 | Open owner to-dos and content gaps | [NEEDS_USER.md](NEEDS_USER.md) |
 | Privacy / terms shown to users | [PRIVACY.md](PRIVACY.md), [TERMS.md](TERMS.md) |

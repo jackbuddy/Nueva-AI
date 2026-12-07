@@ -1,0 +1,36 @@
+# coverage.py settings for the Python backend. Run through `python scripts/run_tests.py unit --coverage` (see docs/TESTING.md).
+[run]
+branch = True
+parallel = True
+data_file = data/coverage/.coverage
+source = .
+omit =
+    test_*.py
+    eval_*.py
+    bench_*.py
+    sweep_*.py
+    testkit.py
+    fake_supabase.py
+    share_fixtures.py
+    run_pipeline.py
+    scripts/*
+    eval/*
+    marketing/*
+    node_modules/*
+    .next/*
+    venv/*
+    .venv/*
+    */site-packages/*
+
+[report]
+show_missing = False
+skip_empty = True
+precision = 1
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError
+
+[html]
+directory = docs/coverage/html
+title = Nueva AI backend coverage

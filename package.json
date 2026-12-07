@@ -14,6 +14,7 @@
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.2",
     "@types/react": "^19.3.0",
+    "c8": "^12.0.0",
     "postcss": "^8.5.30",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
@@ -21,6 +22,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:logic": "for f in scripts/*.test.mjs; do node --experimental-strip-types \"$f\" || exit 1; done",
+    "test:coverage": "c8 --reporter=text --reporter=html --reporter=lcov --report-dir=docs/coverage/frontend --include=\"lib/**/*.ts\" --exclude=\"**/*.test.*\" npm run test:logic"
   }
 }
