@@ -406,7 +406,8 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
           </div>
         </>
       )}
-      <IdeasSheet open={ideasOpen} onClose={closeIdeas} onPick={pickIdea} />
+      <IdeasSheet open={ideasOpen} onClose={closeIdeas} onPick={pickIdea} role={role} campus={campus}
+                  onNavigate={(to) => { track('ideas_nav', { to }); setIdeasOpen(false); to === 'calendar' ? onOpenCalendar() : onOpenResources(); }} />
     </div>
   );
 }

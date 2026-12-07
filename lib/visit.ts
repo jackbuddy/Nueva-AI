@@ -135,3 +135,21 @@ export function toggleFollow(team: Pick<Team, 'key' | 'label'>): boolean {
   try { window.dispatchEvent(new Event(FOLLOW_EVENT)); } catch {}
   return on;
 }
+
+// ---------------------------------------------------------------- saved questions (the star in Ideas)
+
+const SAVED_KEY = 'nuevai.saved';
+let savedMem: string[] | null = null;
+function loadSaved(): string[] {
+  try { const j = JSON.parse(lsGet(SAVED_KEY) ?? '[]'); return Array.isArray(j) ? j.filter((x) => typeof x === 'string').slice(0, 12) : []; } catch { return []; }
+}
+export const getSaved = (): string[] => (savedMem ??= loadSaved());
+/** Saves or removes a question; returns whether it is now saved. Newest first, at most 12. */
+export function toggleSaved(q: string): boolean {
+  const cur = getSaved();
+  const on = !cur.includes(q);
+  savedMem = on ? [q, ...cur].slice(0, 12) : cur.filter((x) => x !== q);
+  lsSet(SAVED_KEY, JSON.stringify(savedMem));
+  track(on ? 'idea_save' : 'idea_unsave', { label: q.slice(0, 80) });
+  return on;
+}

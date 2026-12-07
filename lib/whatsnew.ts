@@ -9,6 +9,6 @@ export const WHATS_NEW = {
   items: [
     'Lunch menus for San Mateo and Hillsborough, on Home and in answers.',
     'Follow a team in Calendar to see its next game on Home.',
-    'Ideas: a browsable list of things you can ask.',
+    'Ideas: search, what fits right now, saved questions, and every topic.',
   ],
 };

@@ -1,5 +1,18 @@
 // Unit tests for lib/ux-logic.ts. No dependencies: `node scripts/ux-logic.test.mjs` (Node 22.6+ strips the types).
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+registerHooks({    // lib/ideas.ts imports './starters' without an extension, as the Next build allows
+  resolve(spec, ctx, next) {
+    if (spec.startsWith('.') && !/\.[a-z]+$/.test(spec) && ctx.parentURL) {
+      const p = fileURLToPath(new URL(spec + '.ts', ctx.parentURL));
+      if (existsSync(p)) return next(pathToFileURL(p).href, ctx);
+    }
+    return next(spec, ctx);
+  },
+});
+const { rightNow, orderGroups, searchIdeas, IDEAS } = await import('../lib/ideas.ts');
 import {
   DAY, HOUR, HINT_COOLDOWN_MS, HINT_LIFETIME_CAP, emptyHints, recordHintShown, chooseHint, topicOf, visitNumber, isFirstRun,
   canShowInstall, whatsNewActive, rankStarters, pushRecent, provenance, parseTeam,
@@ -176,6 +189,29 @@ t('starters: next break follows the calendar', () => {
   assert.equal(comingUpStarter('2027-05-01').label, 'When is the last day of school?');
   assert.equal(comingUpStarter('2027-08-01').label, 'When is the next no-school day?');
 });
+
+// ---- ideas
+t('ideas: weekday morning offers today things and a lunch question', () => { const r = rightNow('2026-12-08', 10, 'san_mateo').map((x) => x.label); assert.equal(r[0], 'What’s for lunch today?'); assert.ok(r.includes('What games are today?') && r.includes('What kind of day is it today?')); });
+t('ideas: weekday afternoon looks to tomorrow, A/B only off Hillsborough', () => {
+  const sm = rightNow('2026-12-08', 15, 'san_mateo').map((x) => x.label), hb = rightNow('2026-12-08', 15, 'hillsborough').map((x) => x.label);
+  assert.equal(sm[0], 'What’s for lunch tomorrow?'); assert.ok(sm.includes('Is tomorrow an A day or a B day?')); assert.ok(!hb.includes('Is tomorrow an A day or a B day?'));
+});
+t('ideas: weekend and Friday afternoon look to Monday and the week', () => { for (const [d, h] of [['2026-12-12', 11], ['2026-12-11', 16]]) { const r = rightNow(d, h, null).map((x) => x.label); assert.equal(r[0], 'What’s for lunch on Monday?'); assert.ok(r.includes('What games are this week?')); } });
+t('ideas: right now is at most four and every item belongs to a real topic', () => { for (const h of [8, 15]) for (const d of ['2026-12-07', '2026-12-11', '2026-12-13']) { const r = rightNow(d, h, null); assert.ok(r.length <= 4 && r.every((x) => IDEAS.some((g) => g.id === x.group))); } });
+t('ideas: topics reorder by role and keep all of them', () => {
+  assert.equal(orderGroups('parent')[0].id, 'calendar'); assert.equal(orderGroups('student')[0].id, 'lunch'); assert.equal(orderGroups(null)[0].id, IDEAS[0].id);
+  for (const r of [null, 'student', 'parent', 'staff']) assert.equal(orderGroups(r).length, IDEAS.length);
+});
+t('ideas: search matches word starts across topics, ignoring apostrophes', () => {
+  assert.ok(searchIdeas('dress').some((x) => x.prompt === 'What’s the dress code?'));
+  assert.ok(searchIdeas('whats lunch').every((x) => /lunch/i.test(x.prompt)));
+  assert.ok(searchIdeas('robot').some((x) => /robotics/.test(x.prompt)));
+});
+t('ideas: search needs every word, dedupes repeats, and is empty for nothing', () => {
+  assert.equal(searchIdeas('zzzz').length, 0); assert.equal(searchIdeas('   ').length, 0);
+  const r = searchIdeas('course offerings'); assert.equal(r.length, 1);
+});
+t('ideas: a topic name finds its questions', () => assert.ok(searchIdeas('clubs').length >= 4));
 
 console.log(`${passed} passed${process.exitCode ? ', with failures' : ''}`);
 
