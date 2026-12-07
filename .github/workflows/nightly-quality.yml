@@ -29,7 +29,7 @@ jobs:
           curl -fsS --max-time 120 --retry 3 --retry-delay 10 "$BACKEND/health" | tee health.json
           python -c "import json,sys; d=json.load(open('health.json')); sys.exit(0 if d.get('data_ok', True) else 1)"
       - name: Golden set (serial)
-        run: python -u eval_golden.py "$BACKEND" --sleep 6 --threshold 0
+        run: python -u eval_golden.py "$BACKEND" --sleep 6 --threshold 0 --limit 20     # each question is a model answer on the production budget
       - name: Upload report
         id: upload
         if: always()

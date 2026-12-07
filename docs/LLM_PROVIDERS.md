@@ -21,10 +21,10 @@ wrote the answer (set `SHOW_MODEL_NOTICE=1` to show the old "switched to a backu
 | Provider | Free amount | Train on prompts? | Fit for Nueva AI |
 |---|---|---|---|
 | Groq (current) | about 200k tokens a day per model, 3 models: roughly 55-60 answers each | no | the primary |
-| Cloudflare Workers AI | 10,000 Neurons a day (a few hundred short answers on Llama 3.3 70B) | no | good first backup |
+| Cloudflare Workers AI | 10,000 Neurons a day (a few hundred short answers on Llama 3.3 70B) | no | good second backup |
 | GitHub Models | about 150 requests a day for gpt-4.1-mini (depends on your Copilot plan) | no | good second backup, if still offered on your account |
 | OpenRouter `:free` models | 50 requests a day, 1,000 a day after a one-time $10 credit purchase | depends on the upstream; can be restricted in its privacy settings | good with the $10 credit |
-| Google Gemini (AI Studio) | Flash-Lite about 500 a day; Flash about 20 a day | **yes on the free plan**; the API terms require users to be 18+ | see the warning below |
+| Google Gemini (AI Studio) | Flash-Lite: published readings say about 500 a day (we cap at 1,000 and let Google's own 429 decide); Flash about 20 a day | yes on the free plan (owner accepted the terms, December 2026) | **first backup**: fast and cheap |
 | Cerebras | trial credit only, then paid | no | optional |
 | SambaNova | about 20 requests a day | | too small |
 | Mistral, Hugging Face | free API calls refused since November 2026 | | not usable |
@@ -35,13 +35,12 @@ policy changes, so "free only" can never promise zero fallbacks. The one thing t
 It runs the same models at about $0.0006 per answer (1,000 answers ≈ $0.60) and its daily cap (`GROQ_PAID_DAILY_CALLS`, default 2,000) bounds the bill. Most days it
 is never reached.
 
-**Students and data.** Visitors include minors. Google's Gemini API terms set an 18+ age rule and the free plan may use prompts to improve Google's products, so do
-not put a free Gemini key in front of students without checking the current terms (a billed Gemini key is not used for training). Prefer providers marked "no"
-above; for OpenRouter, turn off providers that train on prompts in its privacy settings.
+**Data terms.** The owner reviewed Gemini's terms and chose it as the first backup (December 2026). The free plan may use prompts to improve Google's products;
+a billed key (billing enabled on the Google Cloud project) is not used for training and raises the daily limit, if that is ever wanted.
 
 ## Recommended setup
 
-Order (the default `LLM_PROVIDER_ORDER`): `cloudflare, github, cerebras, custom1-4, openrouter, gemini, groq_paid`. Only providers with keys are used, so this works
+Order (the default `LLM_PROVIDER_ORDER`): `gemini, cloudflare, github, cerebras, custom1-4, openrouter, groq_paid`. Only providers with keys are used, so this works
 as it is; you only add keys.
 
 1. **Cloudflare Workers AI** (free, no training). dash.cloudflare.com → sign up → Workers AI. My Profile → API Tokens → Create Token → the "Workers AI" template; copy
@@ -53,7 +52,7 @@ as it is; you only add keys.
 4. **Paid Groq safety net** (recommended; cents a month). console.groq.com → Billing: switch the organization to pay-as-you-go and set a spending limit; create a second key.
    Set `GROQ_PAID_API_KEY` (and `GROQ_PAID_DAILY_CALLS` if 2,000 is not right). Groq's plan applies to a whole organization: if you upgrade the organization the
    current key belongs to, that key becomes billed too (higher limits, no more free answers). To keep the free plan as step 1, create the paid key in a second organization.
-5. **Gemini**: only after reading the warning above. aistudio.google.com → Get API key. Set `GEMINI_API_KEY`.
+5. **Gemini** (first backup; do this one first). aistudio.google.com/apikey → sign in with the Google account that should own it → Create API key. Set `GEMINI_API_KEY`.
 
 All variables go in **Render → the backend service → Environment**, never in the repository. After saving, Render restarts the service. Then open **Insights → Overview
 → AI availability → Test providers**: each provider should say OK. Before trusting a new provider with real visitors, run locally (with the same keys in `.env`):
@@ -76,9 +75,18 @@ the context or invent details.
 | `GROQ_PAID_API_KEY` | a billed Groq key, the last step |
 | `BACKUP_LLM_BASE_URL`, `_API_KEY`, `_MODEL`, `_DAILY_CALLS` (and `BACKUP_LLM_2_…` to `_4_`) | any other OpenAI-compatible endpoint (custom1-custom4) |
 | `<NAME>_MODEL` | change a provider's model, e.g. `GEMINI_MODEL`, `CLOUDFLARE_MODEL`, `OPENROUTER_MODEL` |
-| `<NAME>_DAILY_CALLS` | cap per rolling 24 hours (defaults: Cloudflare 300, GitHub 150, Gemini 500, OpenRouter 50, Cerebras 1,000, paid Groq 2,000) |
+| `<NAME>_DAILY_CALLS` | cap per rolling 24 hours (defaults: Cloudflare 300, GitHub 150, Gemini 1,000, OpenRouter 50, Cerebras 1,000, paid Groq 2,000) |
 | `<NAME>_RPM` | calls per minute before the provider is skipped |
 | `SHOW_MODEL_NOTICE` | `1` shows visitors a line when a backup wrote the answer (off by default) |
+
+## Keeping tests and local runs off the students' budget
+
+- The start-up warm-up runs only on Render, asks at most `WARM_TOP` questions (default 8; most load from the saved cache) and never uses the extra providers.
+- A local server (not on Render) with a provider key set sends its questions to the providers first (`LOCAL_PROVIDERS_FIRST`, on by default), so dev work and
+  evals spend Gemini's allowance, not Groq's. Better still, set `GROQ_DEV_API_KEY` in your local `.env` to a key from a second, free Groq organization: local runs
+  then use that key and never touch production. Without either, the server prints a warning at start.
+- Evals are small by default: `eval_golden.py` runs 25 questions (`--limit 0` for all), `eval_quality.py --mode llm` a 15-question sample (`--all`),
+  `eval_redteam.py` 5 model questions. The nightly golden run is manual only (Actions → Nightly quality) and asks 20. CI and the nightly tests use a fake key.
 
 ## How the free plans are protected
 

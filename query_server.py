@@ -49,11 +49,17 @@ LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 ANSWER_TTL = 6 * 3600
 DATE_ANSWER_TTL = 600           # answers that depend on the calendar go stale quickly
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+ON_RENDER = bool(os.getenv("RENDER"))
+# Local runs (dev servers, evals, scripts) share the production key's daily budget. GROQ_DEV_API_KEY (a key from a second Groq organization) is used instead
+# when set; LOCAL_PROVIDERS_FIRST=1 (default when a provider key is set locally) sends local questions to the extra providers (Gemini...) before Groq.
+GROQ_API_KEY = (os.getenv("GROQ_DEV_API_KEY") if not ON_RENDER and os.getenv("GROQ_DEV_API_KEY") else None) or os.getenv("GROQ_API_KEY")
 groq_client = Groq(api_key=GROQ_API_KEY, max_retries=0, timeout=40)   # our own fallback chain handles rate limits; SDK retries only add seconds
 import llm_providers
 backup = llm_providers.ProviderChain.from_env()      # extra providers after Groq (Cloudflare, GitHub, Gemini, OpenRouter, ...), each on only when its key is set; see llm_providers.py
-SHOW_MODEL_NOTICE = os.getenv("SHOW_MODEL_NOTICE", "0") == "1"   # off: which model wrote an answer is for Insights, not for the visitor
+SHOW_MODEL_NOTICE = os.getenv("SHOW_MODEL_NOTICE", "0") == "1"
+LOCAL_PROVIDERS_FIRST = (not ON_RENDER) and backup.configured and os.getenv("LOCAL_PROVIDERS_FIRST", "1") == "1" and not os.getenv("GROQ_DEV_API_KEY")
+if not ON_RENDER and not os.getenv("GROQ_DEV_API_KEY") and not LOCAL_PROVIDERS_FIRST and os.getenv("GROQ_API_KEY", "").startswith("gsk_"):
+    print("NOTE: this local server uses the PRODUCTION Groq key; its questions spend the students' daily budget. Set GROQ_DEV_API_KEY or a provider key (GEMINI_API_KEY).", flush=True)   # off: which model wrote an answer is for Insights, not for the visitor
 
 _supabase_client = None
 
@@ -139,7 +145,7 @@ STARTERS = [
 ]
 
 
-WARM_TOP = int(os.getenv("WARM_TOP", "30"))
+WARM_TOP = int(os.getenv("WARM_TOP", "8"))            # starters + the most-asked few; each one missing from the cache is a full model answer on every deploy
 _no_providers = threading.local()             # set in the warm-up thread: Groq only, never the extra providers
 
 
@@ -765,7 +771,7 @@ def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None
         trace.requested_model = model
     chain = [model] + [x for x in FALLBACK_MODELS if x != model]
     use_providers = not getattr(_no_providers, "on", False)
-    if _round == 0 and use_providers and backup.allow() and all(_cooling(m)[0] > 2 for m in chain):
+    if _round == 0 and use_providers and backup.allow() and (LOCAL_PROVIDERS_FIRST or all(_cooling(m)[0] > 2 for m in chain)):
         for m in chain:                          # Groq refused every model moments ago and says when they recover: do not spend a round trip on each
             if trace is not None:
                 left, lim = _cooling(m)

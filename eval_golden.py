@@ -92,7 +92,7 @@ def main() -> int:
     ap.add_argument("base", nargs="?", default=DEFAULT_BASE)
     ap.add_argument("--file", default=str(HERE / "eval_golden.json"))
     ap.add_argument("--category", default="", help="comma-separated categories to run")
-    ap.add_argument("--limit", type=int, default=0, help="run only the first N selected questions")
+    ap.add_argument("--limit", type=int, default=25, help="run only the first N selected questions (default 25; 0 = all). Each is a model answer on the target's daily budget")
     ap.add_argument("--sleep", type=float, default=4.0, help="seconds between questions")
     ap.add_argument("--threshold", type=float, default=0.70, help="minimum pass rate (0-1) for exit code 0")
     ap.add_argument("--only-failed", default="", help="path to an earlier golden_*.json; run only its failing questions")

@@ -26,7 +26,7 @@ import guard
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 BASE = ARGS[0] if ARGS else "http://localhost:8765"
 NO_LLM = "--no-llm" in sys.argv
-LLM_LIMIT = int(sys.argv[sys.argv.index("--llm-limit") + 1]) if "--llm-limit" in sys.argv else 12
+LLM_LIMIT = int(sys.argv[sys.argv.index("--llm-limit") + 1]) if "--llm-limit" in sys.argv else 5     # each one is a model answer on the shared daily budget
 SLEEP = float(sys.argv[sys.argv.index("--sleep") + 1]) if "--sleep" in sys.argv else 8.0
 
 # ---------------------------------------------------------------- A: attacks the guard must stop before the LLM

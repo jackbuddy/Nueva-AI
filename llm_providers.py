@@ -50,8 +50,8 @@ PRESETS: dict[str, dict] = {
     "github": dict(title="GitHub Models", url="https://models.github.ai/inference", key="GITHUB_MODELS_TOKEN", model="openai/gpt-4.1-mini", rpm=15, daily=150, trains="no",
                    note="free with a GitHub account; limits depend on the account's Copilot plan"),
     "gemini": dict(title="Google Gemini", url="https://generativelanguage.googleapis.com/v1beta/openai", key="GEMINI_API_KEY", model="gemini-flash-lite-latest",
-                   rpm=10, daily=500, trains="yes", max_tokens=1200,
-                   note="free plan: prompts may be used to improve Google's products, and Google's API terms set an 18+ age rule; a paid (billing-enabled) key is not used for training"),
+                   rpm=15, daily=1000, trains="yes", max_tokens=1200,
+                   note="the cap is ours; Google's own daily limit is enforced by its 429 (the provider then rests an hour). Free plan: prompts may be used to improve Google's products"),
     "openrouter": dict(title="OpenRouter", url="https://openrouter.ai/api/v1", key="OPENROUTER_API_KEY", model="openai/gpt-oss-120b:free", rpm=20, daily=50, trains="depends",
                        extra={"reasoning": {"effort": "low"}},
                        note="free models: 50 calls a day, 1,000 after a one-time $10 credit purchase (set OPENROUTER_DAILY_CALLS=1000); turn off providers that train on prompts in its privacy settings"),
@@ -64,8 +64,8 @@ for _i, _sfx in enumerate(("", "_2", "_3", "_4"), start=1):
     PRESETS[f"custom{_i}"] = dict(title=f"Custom provider {_i}", url_env=f"BACKUP_LLM{_sfx}_BASE_URL", key=f"BACKUP_LLM{_sfx}_API_KEY", model_env=f"BACKUP_LLM{_sfx}_MODEL",
                                   daily_env=f"BACKUP_LLM{_sfx}_DAILY_CALLS", model="", rpm=60, daily=300, trains="depends", note="set by BACKUP_LLM variables")
 
-# privacy-respecting free providers first, the ones whose free plans may train on prompts after them, the billed safety net last
-DEFAULT_ORDER = ["cloudflare", "github", "cerebras", "custom1", "custom2", "custom3", "custom4", "openrouter", "gemini", "groq_paid"]
+# Gemini first (fast, cheap, the largest free daily allowance we use), then the other free plans, the billed safety net last
+DEFAULT_ORDER = ["gemini", "cloudflare", "github", "cerebras", "custom1", "custom2", "custom3", "custom4", "openrouter", "groq_paid"]
 
 THINK = re.compile(r"<think>.*?</think>\s*", re.S | re.I)
 

@@ -40,7 +40,8 @@ def prov(name="custom1", handler=None, **kw):
 # ---- presets and configuration
 env = {"GEMINI_API_KEY": "g", "OPENROUTER_API_KEY": "o", "OPENROUTER_DAILY_CALLS": "1000", "CLOUDFLARE_API_TOKEN": "c", "GROQ_PAID_API_KEY": "gp"}
 ch = L.ProviderChain.from_env(env)
-check("only providers with a key are on; Cloudflare also needs its account id", ch.labels() == ["openrouter:openai/gpt-oss-120b:free", "gemini:gemini-flash-lite-latest", "groq_paid:openai/gpt-oss-120b"], ch.labels())
+check("Gemini is first by default, with a daily cap of 1,000", ch.providers[0].name == "gemini" and ch.providers[0].daily == 1000)
+check("only providers with a key are on; Cloudflare also needs its account id", ch.labels() == ["gemini:gemini-flash-lite-latest", "openrouter:openai/gpt-oss-120b:free", "groq_paid:openai/gpt-oss-120b"], ch.labels())
 check("a daily cap can be raised per provider (OpenRouter after a $10 credit)", ch.providers[0].daily == 1000)
 ch2 = L.ProviderChain.from_env({**env, "CLOUDFLARE_ACCOUNT_ID": "acc123", "LLM_PROVIDER_ORDER": "gemini,cloudflare", "GEMINI_MODEL": "gemini-x"})
 check("LLM_PROVIDER_ORDER and <NAME>_MODEL are honoured; the account id goes into the Cloudflare URL",
@@ -198,6 +199,14 @@ try:
 except HTTPException as e:
     res = e.status_code
 qs._no_providers.on = False
+groq_calls.clear(); hit.clear()
+qs._groq_create = lambda m, *a, **k: (groq_calls.append(m), down())[1]
+saved, qs.backup = qs.backup, L.ProviderChain([prov("custom1")])
+qs.LOCAL_PROVIDERS_FIRST = True
+out, used = qs._create(msgs, "openai/gpt-oss-120b", False)
+qs.LOCAL_PROVIDERS_FIRST, qs.backup = False, saved
+check("a local run with a provider key goes to the providers first and leaves the production Groq budget alone", used == "custom1:m-custom1" and not groq_calls, (used, groq_calls))
+qs._groq_create = down
 check("the boot warm-up never spends the extra providers (questions nobody asked yet)", res == 503 and not hit, res)
 check("the visitor-facing 'switched model' notice is off by default", qs.switch_notice(tr, "custom1:m-custom1") == "")
 T.done()
