@@ -124,6 +124,16 @@ check("grounding: leftover template placeholders are removed", n >= 1 and "[emai
 client = TestClient(qs.app, raise_server_exceptions=False)
 
 
+def _offline_retrieve(*a, **k):
+    """These tests must not need the live index: a question that reaches retrieval gets an empty, healthy result."""
+    return {"pinned": [], "docs": [], "events": [], "intent": None, "timings": {"retrieve_ms": 1}, "candidates": 0, "entities": [],
+            "degraded": False, "resolved": "", "dep_errors": [], "division": (None, False), "rare": []}
+
+
+qs.retriever.retrieve = _offline_retrieve
+qs.data_status = lambda: {"rows": 1}          # the index looks healthy; nothing is read
+
+
 def fresh():
     qs.wall = qs.strikes.Wall()
     qs.quota_ledger = qs.quota.Quota()
