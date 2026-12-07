@@ -1,6 +1,9 @@
-fastapi
-uvicorn[standard]
-python-dotenv
-groq
-supabase
-httpx
+# Web service (Render). Exact pins so a deploy never silently picks up a new major release; refresh them deliberately
+# (pip install -U, run `python scripts/run_tests.py unit`, then update the numbers here). Tested on Python 3.11 (see Dockerfile).
+fastapi==0.162.5
+pydantic==2.14.4   # imported directly by query_server.py (also a FastAPI dependency)
+uvicorn[standard]==0.54.0
+python-dotenv==1.2.4
+groq==1.7.0
+supabase==2.33.0
+httpx==0.28.1

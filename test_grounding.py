@@ -49,4 +49,13 @@ check("several problems in one answer are all fixed and the grounded ones kept",
 check("idempotent: cleaning a clean answer changes nothing", G(out, CTX) == (out, 0))
 check("empty and None inputs are safe", G("", CTX) == ("", 0) and G(None, CTX) == ("", 0) and G("hello", "") == ("hello", 0) and G("hello", None) == ("hello", 0))
 check("markdown is preserved around a fix", G("**Office:** (415) 555-1234\n- next", "")[0] == "**Office:** the number on the school's website\n- next")
+# regression (live answers, Dec 1): models write phone numbers with a Unicode hyphen (U+2011). The ASCII-only separator left the area code behind
+# ("(415) the number on the school's website") and let the tail through when the number was bracketed.
+for raw in ("(415) 555\u20111234", "(415\u2011555\u20111234)", "650\u2011321\u20112100", "(650) 321\u20112100", "415\u2010555\u20101234", "415\u2012555\u20121234"):
+    out = G(f"contact the office at {raw} for help", "")[0]
+    check(f"an invented number with a Unicode hyphen is removed completely: {raw!r}", not any(ch.isdigit() for ch in out) and "the number on the school's website" in out, out)
+check("a real number (the school's main line) with a Unicode hyphen is kept", G("Main line (650) 235\u20117100.", "")[0] == "Main line (650) 235\u20117100.")
+for safe in ("rooms 101\u2013110 and 316\u2011319", "2026\u20132027 school year", "11:30\u201312:00", "Block 4 1:55\u20133:10 PM"):
+    check(f"en/em dash ranges and room ranges are never read as phone numbers: {safe!r}", G(safe, "")[0] == safe, G(safe, "")[0])
+
 T.done()

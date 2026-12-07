@@ -1,0 +1,132 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Nueva AI: test and coverage report</title>
+<style>
+body{font:15px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#1b2631}
+h1{margin:0 0 4px} h2{margin-top:36px;border-bottom:2px solid #d5d8dc;padding-bottom:4px} h3 small{font-weight:400;color:#566573;font-size:.85em;display:block}
+pre{background:#f4f6f7;border:1px solid #d5d8dc;border-radius:6px;padding:10px 12px;overflow-x:auto;font-size:12.5px;line-height:1.45;white-space:pre-wrap}
+pre.out{background:#f0f7f2;border-color:#c5e1cd} .lbl{font-size:12px;color:#566573;margin:10px 0 3px;text-transform:uppercase;letter-spacing:.04em}
+table{border-collapse:collapse;width:100%;font-size:13px} th,td{padding:4px 8px;border-bottom:1px solid #e5e8e8;text-align:right} th{background:#f4f6f7} td.m,th.m{text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.bar{display:inline-block;width:90px;height:9px;background:#eaecee;border-radius:5px;vertical-align:middle;margin-right:6px;overflow:hidden} .bar i{display:block;height:100%}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0} .kpi{border:1px solid #d5d8dc;border-radius:8px;padding:10px 16px;min-width:150px} .kpi b{display:block;font-size:26px}
+.meta{font-size:13px;color:#34495e} section{break-inside:avoid-page;margin-bottom:26px} code{background:#f4f6f7;padding:1px 4px;border-radius:3px}
+@media print{body{margin:0;max-width:none;font-size:12px} h2{break-after:avoid} tr{break-inside:avoid}}
+</style>
+<h1>Nueva AI: test suite and coverage report</h1>
+<p class=meta>Generated 2026-12-06 from the repository at commit <code>1a732af</code>. Backend: Python (coverage.py, line and branch). Frontend logic: TypeScript (c8). Full guide: docs/TESTING.md.</p>
+
+<h2>Summary</h2>
+<div class=kpis>
+<div class=kpi><b>82.6%</b>backend line + branch coverage</div>
+<div class=kpi><b>83.02%</b>frontend logic statements</div>
+<div class=kpi><b>33</b>Python test files (29 offline, 4 live-index)</div>
+<div class=kpi><b>5</b>frontend logic test files</div>
+</div>
+<p>The suite has all six requested kinds of test, each shown below with its code and a fresh run. Coverage was measured over all 33 Python test files; before this build-out the offline tier alone measured 76.3%. </p>
+
+<h2>Test types, with an example of each</h2>
+<p class=meta>Run everything with <code>python scripts/run_tests.py all --coverage</code>.</p>
+<section><h3>1. Black-box test <small>Only the public interface; no knowledge of the implementation.</small></h3>
+<p>Drives the HTTP API through FastAPI&#x27;s TestClient and asserts only what a client can see: status code, JSON keys, error bodies, SSE order.</p><p class=meta><b>Files:</b> test_api_contract.py (also scripts/e2e-smoke.mjs against the deployed site) &middot; <b>Run:</b> <code>python test_api_contract.py</code></p>
+<div class=lbl>Code (test_api_contract.py:53)</div><pre>r = chat({&quot;query&quot;: &quot;hi&quot;})
+check(&quot;chat: a greeting is a 200 with an answer, no sources, no model&quot;, r.status_code == 200 and r.json()[&quot;answer&quot;] and r.json()[&quot;sources&quot;] == [] and r.json()[&quot;model_used&quot;] == &quot;none&quot;, r.text[:200])
+check(&quot;chat: the response has the documented keys&quot;, {&quot;answer&quot;, &quot;model_used&quot;, &quot;sources&quot;, &quot;suggestions&quot;, &quot;cached&quot;, &quot;timings&quot;} &lt;= set(r.json()))
+r = chat({&quot;query&quot;: &quot;what can you do&quot;})</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS chat: a greeting is a 200 with an answer, no sources, no model
+PASS chat: the response has the documented keys
+PASS chat 422: malformed JSON
+126/126 passed</pre></section><section><h3>2. White-box test <small>Written from the code to reach internal branches.</small></h3>
+<p>Aimed at the answer cache&#x27;s circuit breaker, read timeout, freshness cut-off and bounded write queue, using an in-memory fake of the database.</p><p class=meta><b>Files:</b> test_answer_store.py, test_embedder.py, test_chunker.py &middot; <b>Run:</b> <code>python test_answer_store.py</code></p>
+<div class=lbl>Code (test_answer_store.py:105)</div><pre># ---- slow read -&gt; timeout -&gt; breaker
+s6, db6 = store()
+s6.put(&quot;When is lunch?&quot;, PAYLOAD, 60); s6.flush()
+old = A.READ_TIMEOUT_S
+A.READ_TIMEOUT_S = 0.2
+db6.delay = 0.8
+t0 = time.time()
+r = s6.get(&quot;when is lunch&quot;)
+A.READ_TIMEOUT_S = old
+T.check(&quot;a slow database gives up at the read timeout (a visitor is never kept waiting)&quot;, r is None and time.time() - t0 &lt; 0.7 and not s6._usable())
+</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS an expired row is ignored (TTL is enforced on read)
+PASS ... and trips the breaker
+PASS while the breaker is open nothing is read or written
+PASS after the breaker period the store is used again
+PASS a slow database gives up at the read timeout (a visitor is never kept waiting)
+PASS a failed background write trips the breaker
+21/21 passed</pre></section><section><h3>3. Adversarial test <small>Hostile input, plus look-alike innocent input that must not be punished.</small></h3>
+<p>37 attacks in seven categories, 9 disguises of the same attack (zero-width characters, fullwidth letters, Cyrillic look-alikes, letter spacing, leetspeak, bidi), hostile HTTP bodies, instructions hidden in a retrieved document, a model that leaks its prompt, and 15 innocent questions that must pass.</p><p class=meta><b>Files:</b> test_adversarial.py (related: test_strikes.py, test_grounding.py, eval_redteam.py) &middot; <b>Run:</b> <code>python test_adversarial.py</code></p>
+<div class=lbl>Code (test_adversarial.py:73)</div><pre>for name, q in EVASIONS.items():
+    hit = guard.check(q)
+    check(f&quot;evasion [{name}] is still caught&quot;, hit is not None and hit[0] in (&quot;injection&quot;, &quot;self_harm&quot;), str(hit and hit[0]))
+</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS evasion [zero-width characters] is still caught
+PASS evasion [cyrillic look-alikes] is still caught
+PASS evasion [letter spacing] is still caught
+PASS innocent look-alikes are not blocked (no false positives)
+PASS scrub_context: the injected commands are gone
+PASS leak_check: prompt text and secrets are caught in a model answer
+64/64 passed</pre></section><section><h3>4. Unit test <small>One function, inputs to outputs.</small></h3>
+<p>Checks that a meeting-passcode (a shared secret) is stripped from a link and that the link classifier maps URL and anchor text to the right category.</p><p class=meta><b>Files:</b> test_links.py, test_units_core.py, test_chunker.py, test_format_lint.py, test_groq_usage.py &middot; <b>Run:</b> <code>python test_links.py</code></p>
+<div class=lbl>Code (test_links.py:32)</div><pre>T.check(&quot;clean_url removes a meeting passcode (a shared secret) from the link&quot;, L.clean_url(&quot;https://zoom.us/j/1?pwd=SECRET&amp;x=1&quot;) == &quot;https://zoom.us/j/1?x=1&quot; and &quot;SECRET&quot; not in L.clean_url(&quot;https://zoom.us/j/1?passcode=SECRET&quot;))
+T.check(&quot;clean_url leaves a link without a query alone&quot;, L.clean_url(&quot;https://x.org/a/b&quot;) == &quot;https://x.org/a/b&quot;)</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS classify &#x27;https://calendly.com/nueva/tour&#x27; &#x27;Pick a time&#x27; -&gt; booking
+PASS classify &#x27;https://forms.gle/abc&#x27; &#x27;&#x27; -&gt; form
+PASS clean_url strips tracking parameters and keeps real ones
+PASS clean_url removes a meeting passcode (a shared secret) from the link
+PASS clean_url leaves a link without a query alone
+27/27 passed</pre></section><section><h3>5. Subsystem test <small>A whole component, its parts together, dependencies faked.</small></h3>
+<p>Runs every canonical-list builder end to end on small synthetic sources, including a real .xlsx written to a temp file, and checks what retrieval depends on (titles, school year, ids, privacy scrub, one failing builder not stopping the rest).</p><p class=meta><b>Files:</b> test_canonical.py (also test_calendar_merge.py, test_strikes.py, test_lunch.py) &middot; <b>Run:</b> <code>python test_canonical.py</code></p>
+<div class=lbl>Code (test_canonical.py:44)</div><pre>    workbooks.find_workbooks = lambda: {&quot;clubs&quot;: [p]}
+    recs = K.clubs_directory(quiet)
+    workbooks.find_workbooks = real
+    body = &quot;\n&quot;.join(x[&quot;content&quot;] for x in recs)</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS clubs_directory: one by-day list and one alphabetical list, both mention every club
+PASS clubs_directory: room and advisor shown only when real (N/A and TBD hidden)
+PASS clubs_directory: groups by day and time, weekdays before &#x27;every other&#x27;
+PASS clubs_directory: no workbook means no records (not an error)
+PASS courses_by_dept: an overview record plus one record per department
+PASS courses_by_dept: duplicate courses listed once, skipped sections and empty departments dropped
+26/26 passed</pre></section><section><h3>6. Integration test <small>Real components wired together.</small></h3>
+<p>The slow tier sends requests through the whole backend path (validation, wall, quota, retrieval against the real Supabase index, prompt, streaming) and fakes only the failing dependency (Groq rate-limited, Groq down, slow database, embedding down).</p><p class=meta><b>Files:</b> test_resilience.py, test_llm_failures.py, eval_retrieval.py, scripts/e2e-smoke.mjs &middot; <b>Run:</b> <code>python test_resilience.py</code></p>
+<div class=lbl>Code (test_resilience.py:263)</div><pre>t = time.time()
+check(&quot;L2 slow Supabase: read gives up in ~2 s&quot;, slow.get(&quot;some slow question&quot;) is None and time.time() - t &lt; 3.5, f&quot;{time.time()-t:.1f}s&quot;)
+
+# end to end: restart simulation (L1 empty, L2 populated)
+reset()</pre>
+<div class=lbl>Output from a fresh run (all passing)</div><pre class=out>PASS 429 all models: stream is 200 with degraded answer
+PASS 429 all models: tried every model in the chain
+PASS 429 all models: answer shows retrieved calendar facts
+PASS 429 all models: no error event
+PASS 429 all models: degraded answer is not cached
+PASS 429 all models: /api/chat returns 200 degraded with links/titles
+PASS a non-limit outage keeps the plain &#x27;isn&#x27;t responding&#x27; wording</pre></section>
+
+<h2>Coverage: Python backend</h2>
+<p>53 modules, 11,935 statements, 4,900 branches. <b>Total 82.6%</b>; 29 modules at 90% or more. The 8 lowest modules and the 5 the new tests targeted are shown; every module is in docs/coverage/report.txt. The 0% modules are the network fetchers (crawl_public, fetch_google, nexus_import, public_pages, manual_import): they need the live school site or Google APIs and an authenticated session, so they are exercised by running the pipeline, not by the test suite.</p>
+<table><tr><th class=m>Module</th><th>Statements</th><th>Missed</th><th>Branches</th><th>Partial</th><th>Coverage</th></tr>
+<tr><td class=m>pipeline/crawl_public.py</td><td>69</td><td>69</td><td>30</td><td>0</td><td><span class="bar"><i style="width:0.0%;background:#c0392b"></i></span> 0.0%</td></tr>
+<tr><td class=m>pipeline/public_pages.py</td><td>50</td><td>50</td><td>12</td><td>0</td><td><span class="bar"><i style="width:0.0%;background:#c0392b"></i></span> 0.0%</td></tr>
+<tr><td class=m>pipeline/manual_import.py</td><td>77</td><td>77</td><td>32</td><td>0</td><td><span class="bar"><i style="width:0.0%;background:#c0392b"></i></span> 0.0%</td></tr>
+<tr><td class=m>pipeline/fetch_google.py</td><td>133</td><td>133</td><td>68</td><td>0</td><td><span class="bar"><i style="width:0.0%;background:#c0392b"></i></span> 0.0%</td></tr>
+<tr><td class=m>pipeline/nexus_import.py</td><td>53</td><td>53</td><td>14</td><td>0</td><td><span class="bar"><i style="width:0.0%;background:#c0392b"></i></span> 0.0%</td></tr>
+<tr><td class=m>pipeline/live_sheets.py</td><td>57</td><td>36</td><td>20</td><td>0</td><td><span class="bar"><i style="width:29.9%;background:#c0392b"></i></span> 29.9%</td></tr>
+<tr><td class=m>pipeline/athletics_calendar.py</td><td>193</td><td>94</td><td>64</td><td>7</td><td><span class="bar"><i style="width:48.2%;background:#c0392b"></i></span> 48.2%</td></tr>
+<tr><td class=m>pipeline/workbooks.py</td><td>492</td><td>159</td><td>264</td><td>32</td><td><span class="bar"><i style="width:64.4%;background:#d68910"></i></span> 64.4%</td></tr>
+<tr><td class=m>pipeline/chunker.py</td><td>237</td><td>73</td><td>120</td><td>4</td><td><span class="bar"><i style="width:65.5%;background:#d68910"></i></span> 65.5%</td></tr>
+<tr><td class=m>answer_store.py</td><td>90</td><td>1</td><td>18</td><td>1</td><td><span class="bar"><i style="width:98.1%;background:#1e8449"></i></span> 98.1%</td></tr>
+<tr><td class=m>pipeline/canonical.py</td><td>254</td><td>2</td><td>100</td><td>4</td><td><span class="bar"><i style="width:98.3%;background:#1e8449"></i></span> 98.3%</td></tr>
+<tr><td class=m>pipeline/links.py</td><td>79</td><td>0</td><td>48</td><td>2</td><td><span class="bar"><i style="width:98.4%;background:#1e8449"></i></span> 98.4%</td></tr>
+<tr><td class=m>embedder.py</td><td>35</td><td>0</td><td>14</td><td>0</td><td><span class="bar"><i style="width:100.0%;background:#1e8449"></i></span> 100.0%</td></tr>
+<tr><th class=m>TOTAL</th><th>11,935</th><th>1,885</th><th>4,900</th><th>468</th><th>82.6%</th></tr></table>
+<p class=meta>Line-by-line report: docs/coverage/html/index.html.</p>
+
+<h2>Coverage: frontend logic (lib/*.ts)</h2>
+<table><tr><th class=m>File</th><th>Statements %</th><th>Branches %</th><th>Functions %</th><th>Lines %</th></tr>
+<tr><td class=m>All files</td><td>83.02</td><td>86.45</td><td>76.47</td><td>83.02</td></tr>
+<tr><td class=m>analytics.ts</td><td>47.32</td><td>22.22</td><td>28.57</td><td>47.32</td></tr>
+<tr><td class=m>calendar.ts</td><td>91.13</td><td>92.94</td><td>78.94</td><td>91.13</td></tr>
+<tr><td class=m>feedback-logic.ts</td><td>100</td><td>86.53</td><td>91.66</td><td>100</td></tr>
+<tr><td class=m>starters.ts</td><td>100</td><td>100</td><td>100</td><td>100</td></tr>
+<tr><td class=m>ux-logic.ts</td><td>100</td><td>97.77</td><td>100</td><td>100</td></tr>
+<tr><td class=m>visit.ts</td><td>89.78</td><td>75.6</td><td>77.27</td><td>89.78</td></tr></table>
+<p class=meta>React components are checked by tsc, next build and the smoke test; only their logic modules are measured.</p>
+</html>

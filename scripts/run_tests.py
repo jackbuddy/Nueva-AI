@@ -48,6 +48,10 @@ UNIT = [
     "test_chunker.py",             # white box: chunking, heading trails, overlap, near-duplicates, freshness annotation
     "test_canonical.py",           # subsystem: every canonical list builder on synthetic sources, incl. a real .xlsx
     "test_links.py",               # unit + subsystem: link classification, secret stripping, registry build, link cards
+    "test_pipeline_run.py",        # subsystem: chunker.run() on a temp data folder (filters, dedupe, id namespaces, link cards)
+    "test_fetchers.py",            # subsystem: crawl, public pages, Google docs, manual drops, Nexus import and their privacy gates, with a fake HTTP client
+    "test_repo_hygiene.py",        # config drift: pinned dependencies, one Python version, every import declared
+    "test_knowledge_research.py",  # the researched knowledge files: sources and dates, MS vs US kept apart, uncertainty preserved, fact checker
     "test_adversarial.py",         # adversarial: attack corpus + evasions + look-alikes through guard, strikes, scrub, leak check and the API
 ]
 # (name, command) pairs that need the live index or the deployed site

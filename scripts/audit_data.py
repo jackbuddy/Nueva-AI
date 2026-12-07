@@ -519,8 +519,8 @@ def audit_bell(A: Audit, S: Sources):
     A.check(g, workbooks.SLOT_TIMES == [want[1], want[2], want[3], want[4]], f"pipeline SLOT_TIMES {workbooks.SLOT_TIMES} differ from the confirmed times")
     A.check(g, workbooks.ORDER == b["orders"], "pipeline ORDER differs from the knowledge file")
     A.check(g, b["lunch"] == ("11:30 AM", "12:00", "12:30 PM"), f"knowledge file lunch {b['lunch']}")
-    qs = (ROOT / "query_server.py").read_text()
-    prompt = qs[qs.index("SYSTEM_PERSONA"): qs.index("def _norm")]
+    import prompts            # the prompt text lives in prompts.py (it used to be sliced out of query_server.py's source)
+    prompt = prompts.SYSTEM_PERSONA + prompts.PERSONA_BLOCKS
     for k in (1, 2, 3, 4):
         a = want[k].split("-")
         A.check(g, f"{k}/{k + 4} {a[0]}-{a[1].split(' ')[0]}" in prompt, f"system prompt block time for Blocks {k}/{k + 4} does not match {want[k]}")

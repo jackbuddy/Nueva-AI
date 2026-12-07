@@ -258,7 +258,10 @@ STAFF_DOMAIN = "nuevaschool.org"
 SCHOOL_PHONES = {"6502357100", "6503504600"}
 _EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 _EMAIL_OBFUSCATED = re.compile(r"\b[\w.+-]+\s*[\[(]\s*at\s*[\])]\s*[\w-]+(?:\s*[\[(]\s*dot\s*[\])]\s*[\w-]+)+", re.I)
-_PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]?\d{2,4}){2,4}|(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4})(?![\w-]|\.\d)")
+# Models often write a phone number with a Unicode hyphen (U+2010-2012, e.g. "(415) 555\u20111234"); an ASCII-only separator left the area code
+# in the answer ("(415) the number on the school's website"). En and em dashes are NOT separators: they join ranges such as rooms 101\u2013110.
+_SEP = r"[\s.\-\u2010-\u2012]"
+_PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}" + _SEP + r"?\(?\d{1,4}\)?(?:" + _SEP + r"?\d{2,4}){2,4}|(?:\+?1" + _SEP + r"?)?(?:\(\d{3}\)|\d{3})" + _SEP + r"?\d{3}" + _SEP + r"?\d{4})(?![\w\-\u2010-\u2012]|\.\d)")
 
 
 def is_staff_email(address: str) -> bool:
@@ -282,7 +285,7 @@ def find_contacts(text: str) -> list[str]:
 # ---------------------------------------------------------------- contacts in an ANSWER must come from the retrieved context
 # The prompt forbids invented phone numbers, but a fallback model still wrote "(415) 555-1234" and "[email]" into real answers. This is the server-side check.
 _PLACEHOLDER = re.compile(r"\[\s*(?:e-?mail(?: address)?|phone(?: number)?|number|name|url|link|address|contact)\s*\]|<\s*(?:e-?mail|phone|name|url|link)\s*>", re.I)
-_LOCAL7 = re.compile(r"(?<!\d)(\d{3})[-. \u2011](\d{4})(?!\d)")
+_LOCAL7 = re.compile(r"(?<!\d)(\d{3})[-. \u2010-\u2012](\d{4})(?!\d)")
 _MD_CONTACT_LINK = re.compile(r"\[[^\]]*\]\((mailto|tel):([^)\s]*)\)", re.I)
 _ANY_PHONE = re.compile(_PHONE.pattern + "|" + _LOCAL7.pattern)       # a full number is tried first at each position, so its tail is never read as a second number
 PHONE_FALLBACK = "the number on the school's website"

@@ -286,7 +286,19 @@ check("guard: 'password policy' text untouched", guard.scrub_credentials("Read t
 check("synonyms: HoCo / honor code / AP / application fee expand", all(x in rag.expand_query(q) for q, x in [("When is HoCo?", "homecoming"), ("What is the honor code?", "Academic Integrity"), ("Does Nueva offer AP classes?", "AP exams"),
                                                                                                  ("How much is the application fee?", "Ravenna"), ("Is there a baseball team?", "varsity offerings by season")]))
 check("synonyms: clubs question does not pull AI policy", "academic integrity" not in rag.expand_query("Are there any coding or AI clubs?").lower())
+check("synonyms: 'when do practices start' pulls the 'First Day of Practice' rows above 40 ordinary practice rows",
+      all("first day of practice" in rag.expand_query(q).lower() for q in ("when do JV b-ball practices start", "when does the season begin", "what day does girls volleyball practice start", "when is the first practice")))
+check("synonyms: an ordinary practice or season question is not rewritten into a start-date question",
+      all("first day of practice" not in rag.expand_query(q).lower() for q in ("what time is practice on thursday", "when is the next practice", "is the season over", "who coaches varsity", "What forms does my athlete need before the first practice?")))
 
+LINKQ = lambda q: [c for c, rx in rag.LINK_INTENTS if rx.search(q)]
+check("link cards: booking and payment questions still get their cards",
+      all(LINKQ(q) for q in ("How do I book a campus tour?", "how do i sign up for a tour", "How do I schedule a tour", "where do i sign up for a locker", "how do i give money to the school",
+                             "i want to make a donation", "where do i donate", "how do i pay tuition", "How do I apply to Nueva?", "where can I buy spirit wear")))
+check("link cards: a bare 'schedule', 'booking flights', 'give me', 'pay for' and course registration do NOT pull the tour or donate cards (live: the Spring course-schedule question got Ravenna cards)",
+      not any(LINKQ(q) for q in ("whats the bell schedule", "Is the Spring 2027 course schedule available yet?", "whats the MS girls soccer schedule", "is the boys tennis schedule out", "wats the day schedule",
+                                 "We're booking flights for my daughter's graduation, when is it?", "Give me the email of the chess club leader", "is nueva giving the SAT this year",
+                                 "does the school pay for caltrain", "who handles transcripts and course registration")))
 # ------------------------------------------------------------------ prompt contract with a fake LLM
 import query_server as qs
 

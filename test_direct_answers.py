@@ -91,6 +91,16 @@ check("degraded: a date question shows the calendar lines", "On the school calen
 res = mk_result("what is the dress code", docs=[HANDBOOK], events=EVENT_ROWS, intent=None)
 check("degraded: events without a calendar intent are ignored", "On the school calendar" not in qs.degraded_answer([], res))
 
+# a clubs question with a date in it: the club catalog is the answer, the day's calendar rows are not (live: "What clubs meet on Monday?" got "Monday, December 7: A day ...")
+CLUBS = {"chunk_id": "clubs-1", "content": "Title: Clubs by day\nSource: Clubs Catalog 2026-27\n\nMonday: Chess Club (room 210), Robotics Team (room 305), Model UN (room 112). Tuesday: Debate (room 118).",
+         "similarity": 0.9, "metadata": {"title": "Clubs by day", "source": "school_clubs", "school_year": "2026-27", "indexed_at": "2026-11-01"}}
+mon_intent = CalendarIntent(TODAY, TODAY, date_given=True, label="Monday")
+res = mk_result("what clubs meet on Monday", events=EVENT_ROWS[:2], intent=mon_intent, pinned=[CLUBS])
+ans = qs.degraded_answer([], res)
+check("degraded: a clubs question leads with the clubs catalog, not the day's calendar rows", "Chess Club" in ans and "On the school calendar" not in ans, ans)
+res = mk_result("what is happening on Monday", events=EVENT_ROWS[:2], intent=mon_intent, pinned=[CLUBS])
+check("degraded: a date question that does not mention clubs still shows the calendar", "On the school calendar" in qs.degraded_answer([], res))
+
 # lunch stays as it was
 orig_lpa = rag.lunch_plain_answer
 rag.lunch_plain_answer = lambda data: "LUNCH PLAIN " + data["tag"]

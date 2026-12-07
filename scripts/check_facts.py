@@ -5,7 +5,8 @@
 
 knowledge/*.md sections carry `<!-- verify: title~<page title> :: token ; token | url~<url part> :: token -->`. A selector
 matches saved pages (data/pipeline/pages/*.json) by title or url substring (case-insensitive, any matching page may satisfy a
-token); a token is found when it appears in the page text after whitespace normalisation. scripts/audit_data.py reports the same
+token); a token is found when it appears in the page text after whitespace normalisation.
+A section built from outside sources (third-party sites that are not stored) says `<!-- verify: external -->` instead; it must state each source and the date read. scripts/audit_data.py reports the same
 result as group canon.verify.
 """
 import json
@@ -41,6 +42,8 @@ def check(pages=None) -> tuple[int, list[str]]:
         if not spec["checks"] and spec.get("as_of"):          # owner-confirmed files without a date (bell schedule, campuses) are exempt
             problems.append(f"{spec['file']} :: {spec['heading']}: no verify spec (every fact needs a source check)")
         for sel, tokens in spec["checks"]:
+            if sel == "external":       # third-party reading, dated in the section text; no stored page to prove it against
+                continue
             kind, _, needle = sel.partition("~")
             needle = needle.strip().lower()
             if kind.strip() not in ("title", "url"):

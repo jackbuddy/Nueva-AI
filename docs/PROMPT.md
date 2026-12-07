@@ -1,6 +1,6 @@
 # The system prompt: design, cost and how to change it
 
-Code: `query_server.py` (`SYSTEM_PERSONA`, `PERSONA_LUNCH`, `PERSONA_CALENDAR`, `PERSONA_BLOCKS`, `PERSONA_SOURCES`, `persona_for`, and `_prepare`, which
+Code: `prompts.py` (`SYSTEM_PERSONA`, `PERSONA_LUNCH`, `PERSONA_CALENDAR`, `PERSONA_BLOCKS`, `PERSONA_SOURCES`, `persona_for`; moved out of `query_server.py`, which re-exports the names) and `query_server._prepare`, which
 assembles the message). Tests: `test_quality_fixes.py` ("contract:" checks), `test_lunch.py`, `test_email_ingest.py`, `test_share_ingest.py`, `test_api_contract.py`.
 
 ## Why it is built this way

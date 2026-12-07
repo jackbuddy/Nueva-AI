@@ -3,7 +3,7 @@
 How the project is tested, where each kind of test lives, and how coverage is measured. Everything here runs from the repository root.
 
 ```bash
-python scripts/run_tests.py unit              # 29 files, offline (no network, no keys, no database), about 2 minutes
+python scripts/run_tests.py unit              # 33 files, offline (no network, no keys, no database), about 2 minutes
 python scripts/run_tests.py slow              # 4 files that read the live index (read-only); needs the .env credentials
 python scripts/run_tests.py all --coverage    # both tiers, with line + branch coverage (report in docs/coverage/)
 npm run test:logic                            # the 5 frontend logic test files (Node, no browser)
@@ -101,7 +101,7 @@ Tools: **coverage.py** for the Python backend (line and branch coverage, `.cover
 | `docs/coverage/coverage.xml` | Cobertura XML for CI tools |
 | `docs/coverage/frontend-report.txt`, `docs/coverage/frontend/index.html`, `lcov.info` | the c8 report for `lib/*.ts` |
 
-**Latest result (2026-12-06):** backend **82.6%** line + branch coverage over 55 modules (11,935 statements, 4,900 branches), 29 modules at 90% or more; frontend logic (`lib/*.ts`)
+**Latest result (2026-12-06):** backend **85.3%** line + branch coverage with both tiers (**83.9%** with the offline unit tier alone) over 55 modules (11,977 statements, 4,910 branches); the network fetchers are now tested offline (96-100%) and `test_knowledge_research.py` checks the researched knowledge files; frontend logic (`lib/*.ts`)
 **83.0%** of statements and 86.5% of branches. Before this test build-out the offline tier alone measured 76.3%. The modules the new tests were aimed at:
 
 | Module | Before | After | Tests |
@@ -112,12 +112,11 @@ Tools: **coverage.py** for the Python backend (line and branch coverage, `.cover
 | `pipeline/links.py` | 11.8% | 98.4% | `test_links.py` |
 | `pipeline/chunker.py` | 35.9% | 65.5% | `test_chunker.py` (its `run()` driver needs the pipeline data folder) |
 
-Lowest remaining: the network fetchers listed below (0%), `pipeline/live_sheets.py` (30%), `pipeline/athletics_calendar.py` (48%), `pipeline/workbooks.py` and `pipeline/sports.py` (about 65%), `query_server.py` (75%, mostly the streaming and error branches that the slow-tier drills exercise only in part).
+Lowest remaining: `pipeline/live_sheets.py` (30%), `pipeline/athletics_calendar.py` (48%), `pipeline/workbooks.py` and `pipeline/sports.py` (about 65%), `query_server.py` (75%, mostly the streaming and error branches that the slow-tier drills exercise only in part).
 A run of `all --coverage` also reruns the live-index checks, whose ANN search moves one or two borderline questions between runs; a single miss there is noise (rerun it), not a regression.
 
 What is excluded (see `.coveragerc`): the test files, eval and benchmark scripts, the test doubles (`fake_supabase.py`, `testkit.py`), the pipeline entry script, `scripts/`, and `marketing/`.
-What is deliberately not covered: the network-bound pipeline fetchers (`crawl_public.py`, `fetch_google.py`, `nexus_import.py`, `public_pages.py`, `manual_import.py`) need
-the live school site or Google APIs and an authenticated session; they are exercised by running the pipeline, and their parsing helpers are covered through the modules that call them.
+What is deliberately not covered: live network calls themselves. The fetchers (`crawl_public.py`, `fetch_google.py`, `nexus_import.py`, `public_pages.py`, `manual_import.py`) are tested offline with a fake HTTP client in `test_fetchers.py`; the real site and Google APIs are exercised by running the pipeline.
 The React components (`components/`, `app/`) are checked by `tsc`, `next build`, the smoke test and manual passes; only their logic modules (`lib/`) have unit tests and coverage.
 
 ## Adding a test

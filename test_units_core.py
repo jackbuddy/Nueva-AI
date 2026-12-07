@@ -179,4 +179,14 @@ for q, want in (("what room is that in", "what room is Software Engineering in")
 check("followup: when the previous question has no noun phrase to substitute, it is appended, never spliced into the middle of the sentence",
       followup.resolve("what do they serve on friday", H_LUNCH) == ("what do they serve on friday (What's for lunch today)", "pronoun"), followup.resolve("what do they serve on friday", H_LUNCH))
 
+# ------------------------------------------------------------------ opponent follow-ups and school nicknames (live questions, Dec 3-4)
+import understand
+H_GAME = [{"role": "user", "content": "when is the next boys varsity basketball game"}, {"role": "assistant", "content": "Thursday at 7 PM"}]
+for q in ("against who", "against who?", "who are they playing", "who's the opponent?", "vs who", "what team are we playing"):
+    r = followup.resolve(q, H_GAME)
+    check(f"followup: {q!r} after a game question asks for the opponent of THAT game", r[1] == "attr" and "boys varsity basketball game" in r[0] and "opponent" in r[0], r)
+check("followup: 'against who' after a non-game question is left alone (no invented subject)", followup.resolve("against who", H_LUNCH) == ("against who", None))
+check("understand: school names are never aliased to each other (Kehillah and JCHS are different schools; a nickname must not borrow the other's games)",
+      not hasattr(understand, "alias_opponents") and not hasattr(understand, "OPPONENT_ALIASES"))
+
 T.done()

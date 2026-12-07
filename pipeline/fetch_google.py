@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import config
+from . import config, privacy
 from .common import Fetcher, extract_links, html_to_markdown, load_pages, norm_url, save_page
 
 ID_RX = re.compile(r"/(document|spreadsheets|presentation|file)/(?:u/\d+/)?d/([A-Za-z0-9_-]{20,})")
@@ -132,7 +132,8 @@ def write_download_list(needs_access: list, extra_files=()):
 def run(extra_files=(), log=print) -> dict:
     f = Fetcher(min_delay=1.5)
     done, needs_access = set(), []
-    got = 0
+    got = private = 0
+    terms = privacy.private_terms()
     frontier = candidate_urls(extra_files)
     for depth in range(config.MAX_GOOGLE_DEPTH + 1):
         discovered = {}
@@ -149,6 +150,9 @@ def run(extra_files=(), log=print) -> dict:
             if len(text.strip()) < 40:
                 needs_access.append({"url": url, "anchor_text": anchor, "reason": "empty document"})
                 continue
+            if (kind == "sheet" and privacy.roster_table(privacy.csv_rows(text), pick_title(title, anchor, text, url))) or privacy.has_private_term(f"{title}\n{text}", terms):
+                private += 1                  # a public sheet that lists students, or holds a term from private_terms.txt: never indexed
+                continue
             canonical = f"https://docs.google.com/{ {'doc': 'document', 'sheet': 'spreadsheets', 'slides': 'presentation'}[kind] }/d/{fid}"
             title = pick_title(title, anchor, text, canonical)
             save_page({"url": canonical, "title": title, "source": f"google_{kind}", "text": text, "links": links,
@@ -163,6 +167,6 @@ def run(extra_files=(), log=print) -> dict:
     config.NEEDS_ACCESS_FILE.parent.mkdir(parents=True, exist_ok=True)
     config.NEEDS_ACCESS_FILE.write_text(json.dumps(needs_access, indent=1), encoding="utf-8")
     write_download_list(needs_access, extra_files)
-    stats = {"fetched": got, "needs_access": len(needs_access)}
+    stats = {"fetched": got, "needs_access": len(needs_access), "filtered_private": private}
     log(f"google docs done: {stats}  (details: {config.NEEDS_ACCESS_FILE})")
     return stats

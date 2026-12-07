@@ -6007,7 +6007,7 @@
    "valid_through": "2026-12-15",
    "resolver": {
     "type": "next_event",
-    "match": "Soccer",
+    "match": "^MS .*Soccer",
     "kind": "game"
    },
    "note": ""
@@ -6441,7 +6441,7 @@
    "valid_through": "2026-12-14",
    "resolver": {
     "type": "next_event",
-    "match": "Soccer",
+    "match": "^MS .*Soccer",
     "kind": "game"
    },
    "note": ""

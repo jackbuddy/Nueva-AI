@@ -56,8 +56,15 @@ STRUCT_OTHER = re.compile(r"\b(leagues?|coach\w*|forms?|paperwork|physicals?|cos
 MULTI_PART = re.compile(r"\b(?:and|also|plus)\s+(?:who|what|when|where|how|why|which|is|are|do|does|can)\b|\?.+\?|;", re.I)
 
 LINK_INTENTS = [
-    ("booking", re.compile(r"\b(book|booking|schedule|reserve|register|registration|sign[- ]?up|rsvp|tour|visit|open house|info(rmation)? session|admissions event)\b", re.I)),
-    ("payment", re.compile(r"\b(donat\w*|giv(e|ing)|gift|pay|payment|tuition|store|buy|merch\w*|spirit ?wear)\b", re.I)),
+    # A bare "schedule" (bell schedule, soccer schedule, course schedule), "booking flights", "give me the email", "pay for caltrain" and "course registration"
+    # used to pull the Ravenna tour card and the donate card into answers about something else (and spend tokens on them). The verbs now need their object.
+    ("booking", re.compile(r"\b(book|reserve|rsvp|tour|visit|open house|info(rmation)? session|admissions event|sign[- ]?up|"
+                           r"booking (?:a |an |my |our |the )?(?:tour|visit|appointment|meeting|conference|slot|time|spot)|"
+                           r"schedul(?:e|ing) (?:a |an |my |our |the )?(?:tour|visit|appointment|meeting|conference|call|interview|tutorial|shadow)|"
+                           r"register(?! for (?:classes|courses|electives|class|course)\b)|(?<!course )(?<!class )registration)\b", re.I)),
+    ("payment", re.compile(r"\b(donat\w*|gift|payments?|tuition|store|buy|merch\w*|spirit ?wear|"
+                           r"pay(?:ing)? (?:my|our|the|a|online|tuition|fees?|bill)|how (?:do|can|to) (?:i |we )?pay|"
+                           r"give (?:to|money|a gift|back|online)|giving (?:to|day)|(?:make|made) a gift)\b", re.I)),
     # "How do I apply / what is the application fee": the admissions booking/payment cards (Ravenna) are the answer
     ("booking", re.compile(r"\b(apply|applying|application|applications|admissions?|enrol\w*)\b(?!.*\b(college|colleges|university|universities|common app)\b)", re.I)),
     ("payment", re.compile(r"\bapplication fee\b|\bfee to apply\b|\bapply(?:ing)? fee\b", re.I)),
@@ -113,11 +120,16 @@ SYNONYMS = {
     r"(?-i:\bAP\b)|\bap (classes|courses|exams?|tests?)\b|\badvanced placement\b": "AP exams advanced placement courses not designed to prepare students for AP exams",
     r"(?-i:\bSAT\b|\bACT\b|\bPSAT\b)|\bsat (test|exam|date|dates|score|scores)\b|\bstandardi[sz]ed test\w*": "SAT ACT PSAT test date standardized testing",
     r"\bapplication fees?\b|\bfee to apply\b|\bhow (do|can) i apply\b|\bapply(ing)? (to|for|at) nueva\b|\badmissions?\b": "admissions apply Ravenna application fee family information form visit and apply",
+    # outside-in questions from people new to the school: the records are titled by the question, the words below match them
+    r"\bhow many (?:students|kids|children)\b.{0,20}\b(?:go to|goes to|attend|attends|are there at|are at|are enrolled|enrolled)\b|\benrol?lment\b|\bstudent bod(?:y|ies)\b|\bhow (?:big|large) is (?:nueva|the school)\b|\bschool size\b": "How many students go to Nueva total enrollment faculty and staff",
+    r"\bselectiv\w*|\bacceptance rates?\b|\badmit rates?\b|\bhow (?:hard|difficult|competitive)\b.{0,25}\b(?:get in|get into|admission|admissions|apply)\b|\bwhat percent\w* (?:of )?(?:applicants|students) (?:get in|are admitted|are accepted)\b": "selectivity openings per grade admission decisions admit waitpool not published",
     r"\bhead of school\b|\bprincipal\b|\bdivision heads?\b|\bwho (runs|leads) (nueva|the school)\b|\bwho is in charge\b|\b(upper|middle|lower) school (head|director)\b": "Head of School Division Head leadership team",
     r"\bparking\b|\bpark (on|at|in)\b|\bpark my car\b|\bdrive to school\b|\bdriving to school\b": "parking request form Gr. 11 & 12 driving to campus",
     r"\breport\w*\b.{0,25}\babsen\w+|\babsen\w+.{0,25}\breport\w*|\bcall(ing)? in sick\b|\bout sick\b|\bsick (day|note)\b": "attendance reporting form absence reporting US Attendance Reporting Form",
     r"(?-i:\bPE\b)|\bphys(ical)? ed\w*\b|\bgym class\b": "physical education PE requirement athletics",
     r"\bjv\b|\bjunior varsity\b": "junior varsity JV varsity levels",
+    # "when do practices start": the calendar files it as "<team> - First Day of Practice"; 40+ ordinary practice rows outrank it without these words
+    r"\b(?:practices?|tryouts?|season)\b.{0,30}\b(?:start|starts|started|begin|begins|began|starting|kick ?off)\b|\bwhen\b.{0,40}\bfirst (?:day of |team )?(?:practice|tryouts?)\b": "First Day of Practice season start",
     r"\bpre-?participation\b|\bsports physical\b|\bpaperwork\b.{0,40}\b(team|sport|athlet\w*)\b|\b(team|sport|athlet\w*)\b.{0,40}\b(paperwork|forms?|physical)\b": "pre-participation physical athletics forms clearance",
     r"\b(is|are) there\b.{0,40}\b(team|teams|sports?|varsity|jv|baseball|softball|football|hockey|wrestling|cheer\w*|lacrosse|rugby|basketball|b-?ball)\b|\b(do|does) (we|nueva|the school|you)( even)? (have|offer)\b.{0,40}\b(team|teams|sport|sports|baseball|softball|football|hockey|wrestling|cheer\w*|lacrosse|rugby|golf|swim\w*|track|tennis|volleyball|badminton|fencing)\b|\bwhat sports\b|\bsports (offered|available|does nueva)\b": "varsity offerings by season athletics teams no-cut limited-roster teams Fall Winter Spring",
     r"\bbus\b|\bbuses\b|\bshuttle\b|\bkidzjet\b|\bcaltrain\b": "transportation bus shuttle Kidzjet routes timetable ridership",

@@ -1,0 +1,2 @@
+# Test tooling only (CI and local): coverage for scripts/run_tests.py --coverage.
+coverage==7.16.2

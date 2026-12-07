@@ -16,7 +16,7 @@ from .common import SKIP_EXT, Fetcher, extract_page, norm_url, save_page
 class Robots:
     def __init__(self, text: str):
         self.rules = []  # (is_allow, compiled regex, length)
-        applies = False
+        applies, in_agents = False, False
         for raw in text.splitlines():
             line = raw.split("#")[0].strip()
             if ":" not in line:
@@ -24,8 +24,13 @@ class Robots:
             k, v = (x.strip() for x in line.split(":", 1))
             k = k.lower()
             if k == "user-agent":
-                applies = v == "*"
-            elif applies and k in ("allow", "disallow") and v:
+                # consecutive User-agent lines are ONE group ("User-agent: *" then "User-agent: Bingbot" then the rules): the group applies to us
+                # when any of its lines is "*". A new group starts after a rule line.
+                applies = (applies or v == "*") if in_agents else v == "*"
+                in_agents = True
+                continue
+            in_agents = False
+            if applies and k in ("allow", "disallow") and v:
                 pat = re.escape(v).replace(r"\*", ".*")
                 pat = pat[:-2] + "$" if pat.endswith(r"\$") else pat
                 self.rules.append((k == "allow", re.compile(pat), len(v)))

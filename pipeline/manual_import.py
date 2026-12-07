@@ -13,15 +13,14 @@ from datetime import datetime, timezone
 
 from bs4 import BeautifulSoup
 
-from . import config, workbooks
+from . import config, privacy, workbooks
 from .common import html_to_markdown, save_page
 
 MANUAL_DIR = config.DATA_DIR / "manual_docs"
 
-# Spreadsheet tabs that hold individual students (advisee lists, rosters, name lists) are never indexed, even if they
-# are left in the export. Skipped tab names are reported in the run summary so nothing disappears silently.
-SKIP_TAB_TITLE = re.compile(r"advisee|roster|student (list|names?)|class list|attendance|grades?\b|medical|diploma", re.I)
-SKIP_TAB_HEADER = re.compile(r"advisee|student\s*(last|first|name|id)|^students?$", re.I)
+# Roster detection lives in privacy.py (shared with the Google and Nexus stages). Skipped tab and file names are reported in the run summary
+# so nothing disappears silently.
+SKIP_TAB_TITLE, SKIP_TAB_HEADER = privacy.SKIP_TAB_TITLE, privacy.SKIP_TAB_HEADER
 SKIPPED_TABS: list[str] = []
 # text files the old scraper already pulled by hand
 LEGACY_DIR = config.NEXUS_SCRAPER_DIR / "data" / "manual_docs"
@@ -72,7 +71,8 @@ def read_file(path) -> str:
 
 def run(log=print) -> dict:
     MANUAL_DIR.mkdir(parents=True, exist_ok=True)
-    imported, failed, handled = 0, [], []
+    imported, failed, handled, private_filtered = 0, [], [], []
+    terms = privacy.private_terms()
     files = sorted(MANUAL_DIR.glob("*")) + (sorted(LEGACY_DIR.glob("*.txt")) if LEGACY_DIR.exists() else [])
     for path in files:
         if path.name.startswith(".") or path.is_dir():
@@ -85,6 +85,12 @@ def run(log=print) -> dict:
         except Exception as e:
             failed.append(f"{path.name}: {e}")
             continue
+        if path.suffix.lower() == ".csv" and privacy.roster_table(privacy.csv_rows(text), path.stem):
+            SKIPPED_TABS.append(f"{path.name} (csv)")          # a roster saved as .csv is skipped like a roster tab in an .xlsx
+            continue
+        if privacy.has_private_term(f"{path.stem}\n{text}", terms):
+            private_filtered.append(path.name)
+            continue
         if len(text) < 80:
             failed.append(f"{path.name}: no readable text (scanned PDF?)")
             continue
@@ -94,6 +100,6 @@ def run(log=print) -> dict:
         save_page({"url": f"manual://{path.name}", "title": title, "source": "manual", "text": text, "links": [],
                    "scraped_at": datetime.now(timezone.utc).isoformat()})
         imported += 1
-    stats = {"imported": imported, "failed": failed, "structured_workbooks": handled, "skipped_private_tabs": SKIPPED_TABS, "folder": str(MANUAL_DIR)}
+    stats = {"imported": imported, "failed": failed, "structured_workbooks": handled, "skipped_private_tabs": SKIPPED_TABS, "filtered_private_terms": private_filtered, "folder": str(MANUAL_DIR)}
     log(f"manual docs done: {stats}")
     return stats

@@ -60,6 +60,15 @@ _ATTR = r"(?:room|rooms|block|blocks|time|times|day|days|date|dates|advisor|advi
 ATTR_ONLY = re.compile(rf"^\s*(?:what|which|where|when|who)(?:'s| is| are)?(?: the)?\s*{_ATTR}?(?:\s*(?:and|&|,)\s*(?:(?:what|which|where|when|who)(?:'s| is| are)?(?: the)?\s*)?{_ATTR}?)*\s*(?:is it|is that|then)?\s*\??\s*$", re.I)
 
 
+# "against who", "who are they playing", "who's the opponent": the opponent of the game the previous question was about
+OPPONENT_ASK = re.compile(r"^\s*(?:and |so |then )?(?:(?:playing |play |going )?(?:against|vs\.?|versus) (?:who|whom|which team|what team)|"
+                          r"who(?:m)? (?:are|is|do|does|will) (?:they|we|it|the (?:team|girls|boys))(?: be)? (?:playing|play|against|versus|vs\.?)(?: against)?|"
+                          r"who(?:'s| is| are) (?:the |our |their )?(?:opponents?|competition|other team)|what (?:team|school)s? (?:are|is|do|does|will) (?:they|we|it)(?: be)? (?:playing|play|against)|"
+                          r"who(?:'s| is) (?:it|that) against)\s*\??\s*$", re.I)
+GAME_WORDS = re.compile(r"\b(?:games?|plays?|playing|matches|match|scrimmages?|varsity|jv|basketball|soccer|volleyball|baseball|softball|tennis|swim\w*|track|golf|lacrosse|"
+                        r"football|badminton|cross country|water polo|fencing|ultimate|team)\b", re.I)
+
+
 def _words(q: str) -> list[str]:
     return re.findall(r"[a-z0-9'+]+", q.lower())
 
@@ -173,6 +182,8 @@ def resolve(query: str, history: list[dict] | None) -> tuple[str, str | None]:
         return out, "swap"
     if out := _date_swap(q, prev):
         return out, "date"
+    if OPPONENT_ASK.match(q) and GAME_WORDS.search(prev):
+        return f"{subject_of(prev)}: who is the opponent (which school do we play)", "attr"
     cm = CORRECTION.match(q)
     if cm:
         body = (cm.group("body") or cm.group("body2") or "").strip(" ?.!")

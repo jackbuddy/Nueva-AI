@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-from . import config
+from . import config, privacy
 from .common import save_page
 
 
@@ -40,9 +40,7 @@ def refresh(log=print, timeout_s: int = 3600) -> str:
     return "refreshed"
 
 
-def private_terms() -> list[str]:
-    f = config.DATA_DIR / "private_terms.txt"
-    return [t.strip().lower() for t in f.read_text(encoding="utf-8").splitlines() if t.strip()] if f.exists() else []
+private_terms = privacy.private_terms          # kept here for existing callers; the rule lives in privacy.py
 
 
 def run(do_refresh: bool, log=print) -> dict:
