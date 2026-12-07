@@ -51,6 +51,8 @@ UNIT = [
     "test_pipeline_run.py",        # subsystem: chunker.run() on a temp data folder (filters, dedupe, id namespaces, link cards)
     "test_fetchers.py",            # subsystem: crawl, public pages, Google docs, manual drops, Nexus import and their privacy gates, with a fake HTTP client
     "test_repo_hygiene.py",        # config drift: pinned dependencies, one Python version, every import declared
+    "test_scan_secrets.py",        # scripts/scan_secrets.py: what it catches and ignores, masked output, and that the repo itself is clean
+    "test_gap_backlog.py",         # scripts/gap_backlog.py: grouping, safety, privacy and triage of the knowledge backlog (fake rows)
     "test_knowledge_research.py",  # the researched knowledge files: sources and dates, MS vs US kept apart, uncertainty preserved, fact checker
     "test_adversarial.py",         # adversarial: attack corpus + evasions + look-alikes through guard, strikes, scrub, leak check and the API
 ]
