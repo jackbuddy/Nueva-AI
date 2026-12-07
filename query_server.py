@@ -1157,6 +1157,10 @@ def _answer_inner(req: QueryRequest, request: Request | None, trace: Trace) -> d
         _track(req, request, {"query": req.query[:300], "cached": True, "smalltalk": True, "total_ms": total, "ttft_ms": total, "sources": 0, "alen": len(canned),
                               **({"decline": "personal", "iu": {"qt": "what", "it": "personal", "conf": 1.0}} if qkind == "personal" else {})}, trace)
         return {"answer": canned, "model_used": "none", "sources": [], "suggestions": [], "cached": True, "timings": {"total_ms": total}}
+    if (td := _tile(req, now)) is not None:
+        total = _tile_track(req, request, td, t0, trace)
+        return {"answer": td["answer"], "model_used": "none", "sources": td["sources"], "suggestions": td["suggestions"], "cached": False,
+                "timings": {"total_ms": total}, "route": "direct", "limited": False}
     key = _cache_key(req, now)
     if key and (hit := _cache_get(req, key, trace)):
         total = round((time.time() - t0) * 1000)
@@ -1201,14 +1205,42 @@ def _answer_inner(req: QueryRequest, request: Request | None, trace: Trace) -> d
     return {**payload, "cached": False, "timings": timings, "route": trace.route, "limited": limited}
 
 
+def _tile(req: QueryRequest, now: datetime) -> dict | None:
+    """The four recommended home-screen questions, answered from the lunch menu and the calendar before any retrieval or model call (see tile_answers.py).
+    A user-chosen model (the model picker / evaluation) always goes to the model."""
+    if req.model or req.history or not tile_answers.is_tile_question(req.query):
+        return None
+    campus = lunch_lookup.valid_campus(req.campus) if req.campus else None
+
+    def fetch(a, b, c):
+        return calendar_events(start=a, to=b, category=c, q="", limit=300 if c else 500)
+
+    def lunch(c, d):
+        key = ("lunch", c, d.isoformat())
+        if (hit := api_cache.get(key)) is None:
+            hit = lunch_lookup.day_info(get_supabase(), c, d)
+            api_cache.set(key, hit, ttl=300)
+        return hit
+    d = tile_answers.tile_answer(req.query, now.date(), campus, fetch, None, now.strftime("%H:%M"), lunch)
+    if d is not None:
+        d["answer"] = guard.scrub_credentials(d["answer"])
+    return d
+
+
+def _tile_track(req: QueryRequest, request: Request | None, d: dict, t0: float, trace: Trace) -> int:
+    total = round((time.time() - t0) * 1000)
+    trace.route = "direct"
+    _track(req, request, {"query": req.query[:300], "cached": False, "direct": d["kind"], "tile": True, "total_ms": total, "ttft_ms": total,
+                          "sources": len(d["sources"]), "alen": len(d["answer"])}, trace)
+    return total
+
+
 def _direct(req: QueryRequest, result: dict, now: datetime) -> dict | None:
     """The no-model answer (see direct.py) when the records alone hold a complete, confident one; None -> the model answers as usual.
     A user-chosen model (the model picker / evaluation) always goes to the model."""
     if req.model:
         return None
-    hist = [t.model_dump() for t in req.history]
-    d = tile_answers.tile_answer(req.query, now.date(), req.campus, lambda a, b, c: calendar_events(start=a, to=b, category=c, q="", limit=500 if not c else 300)["events"],
-                                 hist, now.strftime("%H:%M")) or direct.direct_answer(req.query, result, hist, req.campus, req.grade, now.date())
+    d = direct.direct_answer(req.query, result, [t.model_dump() for t in req.history], req.campus, req.grade, now.date())
     if d is not None and refusal.detect(d["answer"])["refusal"]:
         return None                          # a direct answer is never a refusal; if it reads like one, let the model word it
     return d
@@ -1343,6 +1375,13 @@ def _stream_inner(req: QueryRequest, request: Request, trace: Trace):
             yield _sse("done", {"cached": True, "timings": {"total_ms": total, "ttft_ms": total}, "suggestions": [], "route": trace.route, "model": "none"})
             _track(req, request, {"query": req.query[:300], "cached": True, "smalltalk": True, "total_ms": total, "ttft_ms": total, "sources": 0, "alen": len(canned),
                                   **({"decline": "personal", "iu": {"qt": "what", "it": "personal", "conf": 1.0}} if qkind == "personal" else {})}, trace)
+            return
+        if (td := _tile(req, now)) is not None:
+            yield _sse("meta", {"sources": td["sources"], "cached": False})
+            for i in range(0, len(td["answer"]), 120):
+                yield _sse("delta", {"t": td["answer"][i:i + 120]})
+            total = _tile_track(req, request, td, t0, trace)
+            yield _sse("done", {"cached": False, "timings": {"total_ms": total, "ttft_ms": total}, "suggestions": td["suggestions"], "route": "direct", "model": "none", "limited": False})
             return
         key = _cache_key(req, now)
         hit = _cache_get(req, key, trace)

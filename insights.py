@@ -28,8 +28,7 @@ GROQ_DAILY_TOKENS = 200_000
 GROQ_TPM = 8_000
 
 PASSIVE = {"session_start", "page_view", "perf_load", "web_vitals", "backend_warm", "server_boot", "rate_limited", "dependency_error",
-           "client_error", "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "first_answer_seen", "chat_rendered", "answer_fallback",
-           "today_view"}      # today_view = the Today row finished loading (something the page did, not something the visitor did)
+           "client_error", "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "first_answer_seen", "chat_rendered", "answer_fallback"}
 ASK_EVENTS = {"chat_sent", "chat_answered"}
 
 FEATURES = [  # (label, predicate(name, props))
@@ -42,8 +41,6 @@ FEATURES = [  # (label, predicate(name, props))
     ("Calendar", lambda n, p: n.startswith("calendar_")),
     ("Calendar: add to my calendar", lambda n, p: n == "calendar_add"),
     ("Resources", lambda n, p: n.startswith("resource_")),
-    ("Today tiles (lunch / game / break)", lambda n, p: n == "today_click"),
-    ("Today: lunch tile", lambda n, p: n == "today_click" and p.get("tile") == "lunch"),
     ("Happening cards", lambda n, p: n.startswith("happening_") or n == "today_strip_click"),
     ("Lunch card", lambda n, p: n == "happening_click" and p.get("card") == "lunch"),
     ("Preferences (role / campus)", lambda n, p: n == "pref_set"),
@@ -53,8 +50,7 @@ FEATURES = [  # (label, predicate(name, props))
 DISCOVERY = ["onboarding_shown", "onboarding_dismiss", "hint_shown", "hint_click", "hint_dismiss", "ideas_open", "idea_click", "recent_click",
              "follow_team", "unfollow_team", "install_prompt_shown", "install_accept", "install_dismiss", "whatsnew_open", "pref_set", "first_answer_seen"]
 KNOWN_EVENTS = set(PASSIVE) | {"tab_view", "chat_sent", "chat_answered", "feedback", "feedback_text", "feedback_open", "starter_click", "suggestion_click",
-                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "outbound_click", "answer_link_click",
-                               "today_view", "today_click", "today_campus"} | set(DISCOVERY)
+                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "outbound_click", "answer_link_click" } | set(DISCOVERY)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -565,7 +561,7 @@ def _safe(pred, e) -> bool:
 # (onboarding_dismiss, hints) never count as the first action.
 _FIRST_SKIP = PASSIVE | {"onboarding_dismiss", "hint_click", "hint_dismiss", "chat_answered", "feedback", "feedback_text", "feedback_open", "feedback_detail",
                          "answer_check", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "outbound_click", "answer_link_click", "install_accept", "install_dismiss"}
-FIRST_ACTION_LABELS = ["Tapped a Today tile", "Tapped a starter question", "Typed a question", "Tapped a Happening card", "Opened the Ideas sheet", "Opened Calendar", "Opened Resources",
+FIRST_ACTION_LABELS = ["Tapped a starter question", "Typed a question", "Tapped a Happening card", "Opened the Ideas sheet", "Opened Calendar", "Opened Resources",
                        "Set role or campus", "Something else", "Left without doing anything"]
 
 
@@ -579,8 +575,6 @@ def first_action_of(evs: list) -> str:
             if p.get("source") in ("load", "url"):
                 continue
             return {"calendar": "Opened Calendar", "resources": "Opened Resources"}.get(p.get("tab"), "Something else")
-        if n in ("today_click", "today_campus") or (n == "chat_sent" and p.get("via") == "today"):
-            return "Tapped a Today tile"
         if n == "starter_click" or (n == "chat_sent" and p.get("via") == "starter"):
             return "Tapped a starter question"
         if n == "chat_sent":

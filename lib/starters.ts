@@ -34,3 +34,18 @@ export function comingUpStarter(todayIso: string): DatedStarter {
   const hit = COMING_UP.find(([last]) => todayIso <= last);
   return { label: hit ? hit[1] : 'When is the next no-school day?', topic: 'calendar' };
 }
+
+const DAYNAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** After this hour (Pacific) lunch is over and "today" is the wrong question. */
+export const LUNCH_OVER_HOUR = 14;
+
+/**
+ * The lunch question that is actually useful right now: today before 2 pm, tomorrow after it, and Monday on a weekend or Friday afternoon.
+ * The server answers all three phrasings instantly (tile_answers.py), so the button never asks about a lunch that is over or a day with none.
+ */
+export function lunchQuestion(todayIso: string, hour: number): string {
+  const dow = new Date(Date.UTC(+todayIso.slice(0, 4), +todayIso.slice(5, 7) - 1, +todayIso.slice(8, 10))).getUTCDay();
+  const over = hour >= LUNCH_OVER_HOUR;
+  const word = dow === 6 || dow === 0 || (dow === 5 && over) ? `on ${DAYNAMES[1]}` : over ? 'tomorrow' : 'today';
+  return `What’s for lunch ${word}?`;
+}

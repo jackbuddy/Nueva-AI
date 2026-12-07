@@ -1,16 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { CalendarX2, Sparkles, Star, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarX2, Sparkles, Star, Trophy, UtensilsCrossed } from 'lucide-react';
 import { CalEvent, appliesToCampus, cancelsClasses, iso, nowLA, parseISO, teamCanon, timeLabel } from '@/lib/calendar';
-import { Campus } from '@/lib/chat';
+import { CAMPUSES, Campus } from '@/lib/chat';
 import { track } from '@/lib/analytics';
 import { Followed, getFollows, onFollowsChange } from '@/lib/visit';
 import { parseTeam } from '@/lib/ux-logic';
+import { lunchSummary } from '@/lib/today';
+
+interface Lunch { items?: string[]; available?: boolean; month_available?: boolean; month_label?: string; closed_reason?: string | null }
 
 const addDays = (d: string, n: number) => { const x = parseISO(d); x.setDate(x.getDate() + n); return iso(x); };
 const dayLabel = (d: string, today: string) =>
   d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : parseISO(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+// weekends show the next school day's menu instead of an empty card
+const lunchDay = (today: string) => { const w = parseISO(today).getDay(); return w === 6 ? addDays(today, 2) : w === 0 ? addDays(today, 1) : today; };
 // San Mateo is the Upper School ("US ..." teams); Hillsborough is the Lower/Middle School. Prefer the viewer's campus when it has anything.
 const forCampusOf = (campus: Campus | null) => (list: CalEvent[]) => {
   if (!campus) return list;
@@ -20,17 +25,43 @@ const forCampusOf = (campus: Campus | null) => (list: CalEvent[]) => {
 const byTime = (a: CalEvent, b: CalEvent) => a.event_date.localeCompare(b.event_date) || (a.start_time ?? '').localeCompare(b.start_time ?? '');
 
 /** What is going on that people might not already know about: the next games, programming and today's lunch. */
-export function Happening({ campus, onOpenCalendar }: { campus: Campus | null; onOpenCalendar: () => void }) {
-  const [today] = useState(() => nowLA().date);
+export function Happening({ campus, onCampus, onOpenCalendar, onAsk }: {
+  campus: Campus | null; onCampus: (c: Campus) => void; onOpenCalendar: () => void; onAsk: (q: string) => void;
+}) {
+  const [today, setToday] = useState(() => nowLA().date);
+  const [stamp, setStamp] = useState(0);
+  const loadedAt = useRef(Date.now());
   const [events, setEvents] = useState<CalEvent[] | null>(null);
+  const [lunch, setLunch] = useState<Lunch | null | undefined>(undefined);   // undefined: loading, null: unavailable
+  // a tab left open overnight, or a phone app brought back to the front, must not keep showing yesterday
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'hidden') return;
+      const d = nowLA().date;
+      if (d !== today) setToday(d);
+      else if (Date.now() - loadedAt.current > 10 * 60_000) setStamp((x) => x + 1);
+    };
+    const iv = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, [today]);
   const [follows, setFollows] = useState<Followed[]>([]);   // read after mount: localStorage is not available during the server render
   useEffect(() => { setFollows(getFollows()); return onFollowsChange(() => setFollows([...getFollows()])); }, []);
 
   useEffect(() => {
+    loadedAt.current = Date.now();
     const ac = new AbortController();
     fetch(`/api/calendar?from=${today}&to=${addDays(today, 14)}&limit=400`, { signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).then((j) => setEvents(j?.events ?? [])).catch(() => {});
     return () => ac.abort();
-  }, [today]);
+  }, [today, stamp]);
+
+  useEffect(() => {
+    if (!campus) { setLunch(undefined); return; }
+    const ac = new AbortController();
+    fetch(`/api/lunch?campus=${campus}&date=${lunchDay(today)}`, { signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).then((j) => setLunch(j && !j.error ? j : null)).catch(() => {});
+    return () => ac.abort();
+  }, [campus, today, stamp]);
 
   const { noSchool, games, programs, mine } = useMemo(() => {
     const forCampus = forCampusOf(campus);
@@ -56,9 +87,38 @@ export function Happening({ campus, onOpenCalendar }: { campus: Campus | null; o
     };
   }, [events, today, follows, campus]);
 
+  const campusName = CAMPUSES.find((c) => c.id === campus)?.label;
   const card = 'surface shadow-soft group flex min-w-[15.5rem] flex-1 snap-start flex-col gap-2 rounded-2xl p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-lift sm:min-w-0';
   const chip = (cls: string) => `grid h-8 w-8 shrink-0 place-items-center rounded-full ${cls}`;
   const label = 'text-[11px] font-bold uppercase tracking-wider';
+
+  const lunchBody = (() => {
+    if (!campus) {
+      return (
+        <div className="space-y-2">
+          <p className="ink-2 text-xs">Which campus?</p>
+          <div className="flex flex-wrap gap-1.5">
+            {CAMPUSES.map((c) => (
+              <button key={c.id} type="button" onClick={() => { track('happening_campus', { campus: c.id }); onCampus(c.id); }}
+                      className="tap-h rounded-full bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-200">{c.label}</button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    if (lunch === undefined) return <div className="space-y-1.5" aria-busy><div className="shimmer h-3 w-3/4 rounded-full" /><div className="shimmer h-3 w-1/2 rounded-full" /></div>;
+    if (lunch === null) return <p className="ink-2 text-xs">Menu unavailable right now.</p>;
+    if (lunch.available && lunch.items?.length) {
+      const l = lunchSummary(lunch.items);        // just the main dish and the soup; the full menu is one tap away in the chat
+      return (
+        <div className="space-y-0.5">
+          <p className="wrap-any text-sm font-semibold leading-snug">{l.main ?? 'See the full menu'}</p>
+          {l.soup && <p className="ink-2 wrap-any text-xs leading-snug">Soup: {l.soup}</p>}
+        </div>
+      );
+    }
+    return <p className="ink-2 text-xs">{lunch.closed_reason || (lunch.month_available === false ? `The ${lunch.month_label ?? 'new'} menu isn’t posted yet.` : 'No menu listed for today.')}</p>;
+  })();
 
   const cards: React.ReactNode[] = [];
 
@@ -103,6 +163,16 @@ export function Happening({ campus, onOpenCalendar }: { campus: Campus | null; o
     );
   }
 
+  cards.push(
+    <div key="lunch" className={`${card} cursor-default hover:translate-y-0 hover:shadow-soft`}>
+      <button type="button" onClick={() => { track('happening_click', { card: 'lunch' }); onAsk("What’s for lunch today?"); }} className="tap-h flex items-center gap-2 text-left">
+        <span className={chip('bg-amber-100 text-amber-800')}><UtensilsCrossed className="h-4 w-4" aria-hidden /></span>
+        <span className={`${label} text-amber-800`}>Lunch{campusName ? ` · ${campusName}` : ''}{lunchDay(today) !== today ? ` · ${dayLabel(lunchDay(today), today)}` : ''}</span>
+      </button>
+      {lunchBody}
+    </div>,
+  );
+
   if (programs.length) {
     cards.push(
       <button key="programs" type="button" onClick={() => { track('happening_click', { card: 'programs' }); onOpenCalendar(); }} className={card}>
@@ -116,8 +186,6 @@ export function Happening({ campus, onOpenCalendar }: { campus: Campus | null; o
       </button>,
     );
   }
-
-  if (!cards.length) return null;
 
   return (
     <section aria-label="Happening" className="animate-rise mt-9" style={{ animationDelay: '200ms' }}>

@@ -12,67 +12,32 @@ import { Message, Role, Campus, loadCampus, loadRole, saveCampus, saveGrade, sav
 import { nowLA } from '@/lib/calendar';
 import { Preferences } from './Preferences';
 import { Happening } from './Happening';
-import { TodayRow } from './TodayRow';
 import { IdeasSheet } from './IdeasSheet';
 import { Hint } from './Hint';
 import { InstallPrompt } from './InstallPrompt';
 import { WhatsNew } from './WhatsNew';
 import { PLACEHOLDERS } from '@/lib/ideas';
-import { comingUpStarter, teacherStarter } from '@/lib/starters';
-import { HintId, Starter, Topic, chooseHint, provenance, rankStarters, topicOf } from '@/lib/ux-logic';
+import { lunchQuestion } from '@/lib/starters';
+import { HintId, Starter, Topic, chooseHint, provenance, topicOf } from '@/lib/ux-logic';
 import { Visit, addRecent, endOnboarding, hintResolved, hintShown, markUsed, noteAnswer, onUxChange, onboardingShown, readVisit, recents, ux } from '@/lib/visit';
 
-// short, concrete things people actually ask. The first four lead with answers that are quick and reliable (lunch, games,
-// school days, clubs); the extras only matter once someone has already asked the first ones. Policy/course questions live in Ideas.
-type StarterItem = Starter & { icon: typeof Trophy };
-const STARTERS: StarterItem[] = [
-  { icon: UtensilsCrossed, label: 'What’s for lunch today?', topic: 'lunch' },
-  { icon: Trophy, label: 'When is the next home game?', topic: 'games' },
-  { icon: GraduationCap, label: 'Who teaches Biology?', topic: 'courses' },     // replaced by a rotating, date-aware pick (lib/starters.ts)
-  { icon: CalendarDays, label: 'When is the next no-school day?', topic: 'calendar' },   // likewise
-  { icon: Users, label: 'Which clubs meet today?', topic: 'clubs' },
-  { icon: Trophy, label: 'What games are this week?', topic: 'games' },
-];
-const STARTERS_BY_ROLE: Record<Role, StarterItem[]> = {
-  student: STARTERS,
-  parent: [
-    { icon: UtensilsCrossed, label: 'What’s for lunch today?', topic: 'lunch' },
-    { icon: Trophy, label: 'When is the next home game?', topic: 'games' },
-    { icon: MapPin, label: 'How do I book a campus tour?', topic: 'resources' },
-    { icon: CalendarDays, label: 'When is the next no-school day?', topic: 'calendar' },
-    { icon: GraduationCap, label: 'Who teaches Biology?', topic: 'courses' },
-    { icon: Trophy, label: 'What games are this week?', topic: 'games' },
-  ],
-  staff: [
-    { icon: UtensilsCrossed, label: 'What’s for lunch today?', topic: 'lunch' },
-    { icon: CalendarDays, label: 'When are the next PD days?', topic: 'calendar' },
-    { icon: Trophy, label: 'When is the next home game?', topic: 'games' },
-    { icon: CalendarDays, label: 'What kind of day is it tomorrow?', topic: 'school_day' },
-    { icon: Users, label: 'Which clubs meet today?', topic: 'clubs' },
-    { icon: Trophy, label: 'What games are this week?', topic: 'games' },
-  ],
-};
-/** Swap the two date-aware slots (a real teacher/course question, the next break) into a role's list. */
-function withDated(pool: StarterItem[], todayIso: string): StarterItem[] {
-  const teach = teacherStarter(todayIso), soon = comingUpStarter(todayIso);
-  return pool.map((s) => (s.topic === 'courses' ? { ...s, ...teach } : s.label === 'When is the next no-school day?' && s.topic === 'calendar' ? { ...s, ...soon } : s));
-}
-const STARTER_TONE: Partial<Record<Topic, { chip: string; pill: string }>> & { other: { chip: string; pill: string } } = {
-  lunch: { chip: 'bg-amber-100 text-amber-800', pill: 'border-amber-200/70 bg-amber-50/70 hover:bg-amber-50' },
-  games: { chip: 'bg-teal-100 text-teal-700', pill: 'border-teal-200/70 bg-teal-50/70 hover:bg-teal-50' },
-  courses: { chip: 'bg-violet-100 text-violet-700', pill: 'border-violet-200/70 bg-violet-50/70 hover:bg-violet-50' },
-  calendar: { chip: 'bg-sky-100 text-sky-700', pill: 'border-sky-200/70 bg-sky-50/70 hover:bg-sky-50' },
-  school_day: { chip: 'bg-sky-100 text-sky-700', pill: 'border-sky-200/70 bg-sky-50/70 hover:bg-sky-50' },
-  clubs: { chip: 'bg-rose-100 text-rose-700', pill: 'border-rose-200/70 bg-rose-50/70 hover:bg-rose-50' },
-  resources: { chip: 'bg-brand-100 text-brand-700', pill: 'border-brand-200/70 bg-brand-50/70 hover:bg-brand-50' },
-  other: { chip: 'bg-brand-100 text-brand-700', pill: 'border-brand-200/70 bg-brand-50/70 hover:bg-brand-50' },
+// The three recommended questions. Each is answered instantly from the lunch menu or the school calendar with no model (tile_answers.py), so a tap
+// always works and never waits on the model's rate limit. Add a question here only once the server answers it that way.
+type StarterItem = Starter & { icon: typeof Trophy; tone: 'amber' | 'teal' | 'violet' };
+const GAME_Q: StarterItem = { icon: Trophy, label: 'When is the next home game?', topic: 'games', tone: 'teal' };
+const BREAK_Q: StarterItem = { icon: CalendarDays, label: 'When is the next school break?', topic: 'calendar', tone: 'violet' };
+/** Lunch is the one that changes: today before 2 pm, tomorrow after, Monday on weekends (lib/starters.ts). Before hydration it is the plain "today". */
+const lunchItem = (label: string): StarterItem => ({ icon: UtensilsCrossed, label, topic: 'lunch', tone: 'amber' });
+const PILL_TONE = {
+  amber: { chip: 'bg-amber-100 text-amber-800', pill: 'border-amber-200 bg-amber-50 hover:bg-amber-100/70' },
+  teal: { chip: 'bg-teal-100 text-teal-700', pill: 'border-teal-200 bg-teal-50 hover:bg-teal-100/70' },
+  violet: { chip: 'bg-violet-100 text-violet-700', pill: 'border-violet-200 bg-violet-50 hover:bg-violet-100/70' },
 };
 const LOADING_LABEL: Partial<Record<Topic, string>> = {
   lunch: 'Checking the lunch menu…', courses: 'Checking the course sheet…', games: 'Looking at the athletics calendar…', school_day: 'Checking the school calendar…',
   calendar: 'Checking the school calendar…', clubs: 'Looking through the clubs list…', resources: 'Looking for the right link…',
 };
 const STORE_KEY = 'nuevai.chat.v2';
-const COVERED_BY_TODAY = /lunch today|next home game|break|no-school day/i;
 
 export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenResources }: { pendingAsk: string | null; onAskConsumed: () => void; onOpenCalendar: () => void; onOpenResources: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -175,7 +140,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
     if (why) track('answer_fallback', fallbackProps(a, why));
   };
 
-  const send = useCallback(async (text: string, via: 'typed' | 'starter' | 'ask' | 'retry' | 'idea' | 'recent' | 'today' = 'typed') => {
+  const send = useCallback(async (text: string, via: 'typed' | 'starter' | 'ask' | 'retry' | 'idea' | 'recent' = 'typed') => {
     const q = text.trim();
     if (!q || busy) return;
     const history = msgsRef.current.filter((m) => !m.error && !m.streaming && m.content).map((m) => ({ role: m.role, content: m.content }));
@@ -290,15 +255,9 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
   }, [ideasOpen]);
 
   const startersShown = useMemo(() => {
-    // the date-aware slots rotate daily and the page is prerendered, so the first (server-matching) render uses the plain list
-    const base = STARTERS_BY_ROLE[role ?? 'student'];
-    const dated = hydrated ? withDated(base, nowLA().date) : base;
-    const ORDER: Topic[] = ['clubs', 'games', 'resources', 'school_day', 'calendar', 'courses'];     // what a first-timer finds most useful first; teacher lookups last
-    const rank = (t: Topic) => { const i = ORDER.indexOf(t); return i < 0 ? ORDER.length : i; };
-    const pool = dated.filter((s) => !COVERED_BY_TODAY.test(s.label)).sort((a, b) => rank(a.topic) - rank(b.topic));     // the Today row above already answers lunch, the next home game and the next break
-    if (!hydrated || firstRun) return pool.slice(0, 3);
-    return rankStarters(pool, ux().topics, recents(), 3);
-  }, [role, hydrated, firstRun, empty]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const t = hydrated ? nowLA() : null;
+    return [lunchItem(t ? lunchQuestion(t.date, t.hour) : 'What’s for lunch today?'), GAME_Q, BREAK_Q];
+  }, [hydrated, empty]);   // eslint-disable-line react-hooks/exhaustive-deps
   const recentShown = useMemo(() => (hydrated && empty ? recents().slice(0, 2) : []), [hydrated, empty]);   // eslint-disable-line react-hooks/exhaustive-deps
 
 
@@ -351,18 +310,32 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
       <p className="sr-only-live" role="status" aria-live="polite">{announce}</p>
       {empty ? (
         <div className="scroll-thin hero-glow relative min-h-0 flex-1 overflow-y-auto">
-          <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-4 pb-16 pt-6 sm:pt-10 md:px-6">
+          <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-4 pb-16 pt-10 md:px-6">
             <div className="animate-rise">
               <p className="mb-1 flex items-center gap-2 text-lg font-semibold text-brand-600"><Logo size={22} />{greeting}</p>
               <h1 className="text-balance text-4xl font-bold leading-[1.1] tracking-tight text-brand-900 md:text-[3.25rem]">
                 What would you like to <span className="bg-gradient-to-r from-brand-600 to-sky-500 bg-clip-text text-transparent">know</span>?
               </h1>
-              <p className="mt-3 max-w-xl text-[15px] leading-snug text-brand-700 sm:text-base">Lunch, games, the calendar and school info, answered in plain English from Nueva’s own pages.</p>
+              {firstRun && (
+                <p className="mt-3 max-w-xl text-[15px] leading-snug text-brand-700 sm:text-base">Ask in plain English, like a text to a friend who knows the school. Tap one to try it.</p>
+              )}
             </div>
 
-            <div className="animate-rise mt-7" style={{ animationDelay: '70ms' }}>{composer}</div>
-            <TodayRow campus={campus} onCampus={chooseCampus} onAsk={(q) => send(q, 'today')} firstRun={firstRun} />
-            <div className="animate-rise relative z-20 mt-3 text-center" style={{ animationDelay: '100ms' }}>{prefs}</div>
+            <div className="animate-rise mt-8" style={{ animationDelay: '70ms' }}>{composer}</div>
+            {/* the three recommended questions: pill-sized, one colour each, right under the box; each answers instantly */}
+            <div className="animate-rise mt-4 flex flex-wrap justify-center gap-2" style={{ animationDelay: '110ms' }} role="group" aria-label="Try one of these questions">
+              {startersShown.map((s) => {
+                const tone = PILL_TONE[s.tone];
+                return (
+                  <button key={s.topic} onClick={() => { track('starter_click', firstRun ? { label: s.label, first_run: true } : { label: s.label }); send(s.label, 'starter'); }}
+                          className={`tap-h group inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4 text-[14px] font-semibold text-brand-900 transition hover:-translate-y-0.5 hover:shadow-soft active:translate-y-0 ${tone.pill}`}>
+                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone.chip}`}><s.icon className="h-4 w-4" aria-hidden /></span>
+                    <span className="min-w-0 text-left leading-tight">{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="animate-rise relative z-20 mt-4 text-center" style={{ animationDelay: '100ms' }}>{prefs}</div>
 
             {recentShown.length > 0 && (
               <div className="animate-rise mt-4 text-center" style={{ animationDelay: '120ms' }}>
@@ -378,23 +351,10 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
               </div>
             )}
 
-            {/* pill-sized starters; each carries a small tinted icon chip in its topic's colour (same hues as Happening and Calendar) */}
-            <div className="animate-rise mt-4 flex flex-wrap justify-center gap-2" style={{ animationDelay: '140ms' }} role="group" aria-label="Try one of these questions">
-              {startersShown.map((s) => {
-                const tone = STARTER_TONE[s.topic] ?? STARTER_TONE.other;
-                return (
-                  <button key={s.label} onClick={() => { track('starter_click', firstRun ? { label: s.label, first_run: true } : { label: s.label }); send(s.label, 'starter'); }}
-                          className={`tap-h group inline-flex max-w-full items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4 text-[13px] font-medium text-brand-900 transition hover:-translate-y-0.5 hover:shadow-soft ${tone.pill}`}>
-                    <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${tone.chip}`}><s.icon className="h-3.5 w-3.5" aria-hidden /></span>
-                    <span className="min-w-0 text-left leading-tight">{s.label}</span>
-                  </button>
-                );
-              })}
-            </div>
             {firstRun && <p className="ink-2 mt-3 text-center text-[12px] leading-snug">Answers come from Nueva’s calendar, lunch menus and school documents, and can be wrong. Check the sources.</p>}
 
             <WhatsNew />
-            <Happening campus={campus} onOpenCalendar={onOpenCalendar} />
+            <Happening campus={campus} onCampus={chooseCampus} onOpenCalendar={onOpenCalendar} onAsk={(q) => send(q, 'starter')} />
             <InstallPrompt idle={empty && !input && !busy && !ideasOpen} />
           </div>
         </div>

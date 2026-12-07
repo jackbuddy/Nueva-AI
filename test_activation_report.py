@@ -19,8 +19,8 @@ rows = [
     # asked, came back, uses lunch on two days
     ev("b", "2026-12-01", "session_start"), ev("b", "2026-12-01", "chat_sent", via="typed"), ev("b", "2026-12-01", "chat_answered", topic="lunch"),
     ev("b", "2026-12-03", "session_start"), ev("b", "2026-12-03", "chat_answered", topic="lunch"),
-    # after the cutover: tapped a Today tile, saw the row with lunch, never asked
-    ev("c", "2026-12-10", "session_start"), ev("c", "2026-12-10", "today_view", lunch=True, game=True), ev("c", "2026-12-10", "today_click", tile="game"),
+    # after the cutover: tapped a recommended question, never typed one
+    ev("c", "2026-12-10", "session_start"), ev("c", "2026-12-10", "starter_click", label="What\u2019s for lunch today?"),
     # a tester that the audience check rejects
     ev("t", "2026-12-10", "chat_sent", via="typed"),
     # opened the calendar tab
@@ -33,10 +33,10 @@ P = A.profiles(rows, classify)
 T.check("testers are excluded", "t" not in P and set(P) == {"a", "b", "c", "d", "e"})
 T.check("loading the page is not engagement", not P["a"]["engaged"] and not P["a"]["asked"])
 T.check("opening Calendar is engagement but not a question", P["d"]["engaged"] and not P["d"]["asked"])
-T.check("a Today tile tap is engagement and is counted separately", P["c"]["engaged"] and P["c"]["today_tap"] and not P["c"]["asked"])
-T.check("today_view with lunch counts as having seen the row", P["c"]["saw_today"] and not P["b"]["saw_today"])
+T.check("tapping a recommended question is engagement and is counted separately", P["c"]["engaged"] and P["c"]["tapped"] and not P["c"]["asked"])
+T.check("a lunch starter tap counts toward the lunch habit day", len(P["c"]["lunch_days"]) == 1)
 T.check("days are Pacific calendar days, not UTC", P["e"]["first"] == date(2026, 12, 1))
-T.check("lunch habit needs lunch on two different days", len(P["b"]["lunch_days"]) == 2 and len(P["c"]["lunch_days"]) == 0)
+T.check("lunch habit needs lunch on two different days", len(P["b"]["lunch_days"]) == 2)
 T.check("seconds to first question measured from the first event", P["b"]["t_first_q"] == 0 and P["a"]["t_first_q"] is None)
 
 today = date(2026, 12, 20)
@@ -50,7 +50,7 @@ T.check("a browser younger than the return window is left out of the return deno
 T.check("rate text", A.rate(1, 4) == "1/4 = 25%" and A.rate(0, 0) == "n/a")
 text = A.render(before, after, date(2026, 12, 10), date(2026, 11, 1), today)
 T.check("small numbers get a warning instead of a verdict", "Too few browsers" in text)
-T.check("report is plain markdown with both sides", "| measure | before | after |" in text and "Tapped a Today tile" in text)
+T.check("report is plain markdown with both sides", "| measure | before | after |" in text and "Tapped a recommended question" in text)
 src = A.by_source({**P, "b": {**P["b"], "src": "lunch-tv"}}, date(2026, 11, 1), today)
 T.check("source table lists the poster source", "lunch-tv" in src)
 T.done()

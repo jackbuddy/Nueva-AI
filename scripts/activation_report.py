@@ -13,7 +13,7 @@ or an override), so mark them first, and read the small-number warning below: wi
 
 Definitions (each is a subset of the one before it, except the habit line):
   new browsers     first event in the window
-  engaged          asked a question, tapped a Today tile or Happening card, picked a campus, or opened Calendar/Resources (page loads do not count)
+  engaged          asked a question, tapped a recommended question or Happening card, picked a campus, or opened Calendar/Resources (page loads do not count)
   asked            sent at least one question
   came back        active on 2 or more different school-calendar days. Only browsers at least RETURN_AFTER days old count in the denominator, because a
                    browser that is one day old cannot have come back yet
@@ -37,7 +37,7 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 RETURN_AFTER = 7           # days of age before "did not come back" means something
 MIN_N = 30                 # fewer browsers than this per side: say the numbers are too small to compare
 PASSIVE = {"session_start", "page_view", "perf_load", "web_vitals", "backend_warm", "server_boot", "rate_limited", "dependency_error", "client_error",
-           "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "first_answer_seen", "chat_rendered", "answer_fallback", "today_view",
+           "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "first_answer_seen", "chat_rendered", "answer_fallback",
            "chat_answered", "onboarding_dismiss"}
 
 
@@ -62,12 +62,12 @@ def is_engaged(ev: dict) -> bool:
 
 def is_lunch(ev: dict) -> bool:
     n, p = ev.get("event", ""), ev.get("props") or {}
-    return (n == "today_click" and p.get("tile") == "lunch") or (n == "happening_click" and p.get("card") == "lunch") \
+    return (n == "starter_click" and "lunch" in str(p.get("label", "")).lower()) or (n == "happening_click" and p.get("card") == "lunch") \
         or (n == "chat_answered" and p.get("topic") == "lunch") or (n == "chat_sent" and "lunch" in str(p.get("label", "")).lower())
 
 
 def profiles(rows: list[dict], classify) -> dict:
-    """{anon: {first: date, days: set, engaged, asked, today_tap, lunch_days: set, saw_today, src, t_first_q}} for real users only."""
+    """{anon: {first: date, days: set, engaged, asked, tapped, lunch_days: set, src, t_first_q}} for real users only."""
     by = defaultdict(list)
     for r in rows:
         by[r["anon_id"]].append(r)
@@ -85,8 +85,7 @@ def profiles(rows: list[dict], classify) -> dict:
             "first": min(days), "days": days,
             "engaged": any(is_engaged(e) for e in evs),
             "asked": any(e["event"] in ("chat_sent", "chat_answered") for e in evs),
-            "today_tap": any(e["event"] in ("today_click", "today_campus") for e in evs),
-            "saw_today": any(e["event"] == "today_view" and (e.get("props") or {}).get("lunch") for e in evs),
+            "tapped": any(e["event"] in ("starter_click", "happening_click", "happening_campus") for e in evs),
             "lunch_days": {d for e in evs if is_lunch(e) and (d := pacific_day(e["ts"]))},
             "src": next((str((e.get("props") or {}).get("first_src")) for e in evs if (e.get("props") or {}).get("first_src")), "none"),
             "t_first_q": (parse_ts(q["ts"]) - first_ts).total_seconds() if q and first_ts and parse_ts(q["ts"]) else None,
@@ -106,8 +105,7 @@ def cohort_stats(profs: dict, lo: date, hi: date, today: date) -> dict:
         "n": len(mine),
         "engaged": sum(p["engaged"] or p["asked"] for p in mine.values()),
         "asked": sum(p["asked"] for p in mine.values()),
-        "today_tap": sum(p["today_tap"] for p in mine.values()),
-        "saw_today": sum(p["saw_today"] for p in mine.values()),
+        "tapped": sum(p["tapped"] for p in mine.values()),
         "median_s_to_question": round(median(tq)) if tq else None,
         "mature": len(mature),
         "came_back": sum(len(p["days"]) >= 2 for p in mature.values()),
@@ -123,8 +121,7 @@ def render(before: dict, after: dict, cut: date, lo: date, today: date) -> str:
         ("New browsers", str(before["n"]), str(after["n"])),
         ("Engaged on the first visit (did more than load the page)", rate(before["engaged"], before["n"]), rate(after["engaged"], after["n"])),
         ("Asked a question", rate(before["asked"], before["n"]), rate(after["asked"], after["n"])),
-        ("Tapped a Today tile or picked a campus there", "-", rate(after["today_tap"], after["n"])),
-        ("Today row loaded with lunch showing", "-", rate(after["saw_today"], after["n"])),
+        ("Tapped a recommended question or a Happening card", rate(before["tapped"], before["n"]), rate(after["tapped"], after["n"])),
         ("Median seconds from first event to first question", str(before["median_s_to_question"]), str(after["median_s_to_question"])),
         (f"Came back on another day (browsers {RETURN_AFTER}+ days old)", rate(before["came_back"], before["mature"]), rate(after["came_back"], after["mature"])),
         ("... among those who asked", rate(before["askers_came_back"], before["mature_askers"]), rate(after["askers_came_back"], after["mature_askers"])),

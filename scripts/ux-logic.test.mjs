@@ -4,7 +4,7 @@ import {
   DAY, HOUR, HINT_COOLDOWN_MS, HINT_LIFETIME_CAP, emptyHints, recordHintShown, chooseHint, topicOf, visitNumber, isFirstRun,
   canShowInstall, whatsNewActive, rankStarters, pushRecent, provenance, parseTeam,
 } from '../lib/ux-logic.ts';
-import { teacherStarter, comingUpStarter } from '../lib/starters.ts';
+import { teacherStarter, comingUpStarter, lunchQuestion } from '../lib/starters.ts';
 
 let passed = 0;
 const t = (name, fn) => { try { fn(); passed++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -178,3 +178,9 @@ t('starters: next break follows the calendar', () => {
 });
 
 console.log(`${passed} passed${process.exitCode ? ', with failures' : ''}`);
+
+t('lunch starter: weekday morning is today', () => assert.equal(lunchQuestion('2026-12-07', 9), 'What’s for lunch today?'));
+t('lunch starter: weekday afternoon is tomorrow', () => assert.equal(lunchQuestion('2026-12-08', 15), 'What’s for lunch tomorrow?'));
+t('lunch starter: Friday afternoon, Saturday and Sunday ask about Monday', () => { for (const [d, h] of [['2026-12-11', 15], ['2026-12-12', 9], ['2026-12-13', 20]]) assert.equal(lunchQuestion(d, h), 'What’s for lunch on Monday?'); });
+t('lunch starter: Friday morning is still today', () => assert.equal(lunchQuestion('2026-12-11', 10), 'What’s for lunch today?'));
+
