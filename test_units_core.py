@@ -210,4 +210,16 @@ check("followup: 'against who' after a non-game question is left alone (no inven
 check("understand: school names are never aliased to each other (Kehillah and JCHS are different schools; a nickname must not borrow the other's games)",
       not hasattr(understand, "alias_opponents") and not hasattr(understand, "OPPONENT_ALIASES"))
 
+# ---- follow-up suggestions after a break or a general "next home game" answer (the Today tiles on the home screen ask these two questions)
+from types import SimpleNamespace as _NS
+import query_server as _qs
+_brk = {"intent": _NS(kind="event", sport=None, dayinfo=None, category="no_school"), "events": [{"summary": "No Classes: Winter Break"}], "docs": []}
+_sg = _qs.suggestions_for(_brk, "When is the next school break?")
+check("suggestions: after a break answer, offer when school resumes (naming the break) and the break after it", [x.get("query") for x in _sg[:2]] == ["When does school resume after winter break?", "When is February break?"])
+_sg = _qs.suggestions_for({**_brk, "events": [{"summary": "No Classes: Spring Break"}]}, "When is spring break?")
+check("suggestions: spring break leads to the last day of school", "When is the last day of school?" in [x.get("query") for x in _sg])
+_gm = {"intent": _NS(kind="game", sport=None, dayinfo=None, category="athletics"), "events": [{"summary": "US Boys Soccer - Game Oakwood - Home"}], "docs": []}
+check("suggestions: a general 'next home game' does not offer practice for an unnamed team", not any("practice" in str(x.get("query")) for x in _qs.suggestions_for(_gm, "When is the next home game?")))
+check("suggestions: ... and offers this week's games instead", "What games are this week?" in [x.get("query") for x in _qs.suggestions_for(_gm, "When is the next home game?")])
+
 T.done()

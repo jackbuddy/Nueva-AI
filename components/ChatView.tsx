@@ -12,6 +12,7 @@ import { Message, Role, Campus, loadCampus, loadRole, saveCampus, saveGrade, sav
 import { nowLA } from '@/lib/calendar';
 import { Preferences } from './Preferences';
 import { Happening } from './Happening';
+import { TodayRow } from './TodayRow';
 import { IdeasSheet } from './IdeasSheet';
 import { Hint } from './Hint';
 import { InstallPrompt } from './InstallPrompt';
@@ -71,6 +72,7 @@ const LOADING_LABEL: Partial<Record<Topic, string>> = {
   calendar: 'Checking the school calendar…', clubs: 'Looking through the clubs list…', resources: 'Looking for the right link…',
 };
 const STORE_KEY = 'nuevai.chat.v2';
+const COVERED_BY_TODAY = /lunch today|next home game|break|no-school day/i;
 
 export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenResources }: { pendingAsk: string | null; onAskConsumed: () => void; onOpenCalendar: () => void; onOpenResources: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -173,7 +175,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
     if (why) track('answer_fallback', fallbackProps(a, why));
   };
 
-  const send = useCallback(async (text: string, via: 'typed' | 'starter' | 'ask' | 'retry' | 'idea' | 'recent' = 'typed') => {
+  const send = useCallback(async (text: string, via: 'typed' | 'starter' | 'ask' | 'retry' | 'idea' | 'recent' | 'today' = 'typed') => {
     const q = text.trim();
     if (!q || busy) return;
     const history = msgsRef.current.filter((m) => !m.error && !m.streaming && m.content).map((m) => ({ role: m.role, content: m.content }));
@@ -290,9 +292,12 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
   const startersShown = useMemo(() => {
     // the date-aware slots rotate daily and the page is prerendered, so the first (server-matching) render uses the plain list
     const base = STARTERS_BY_ROLE[role ?? 'student'];
-    const pool = hydrated ? withDated(base, nowLA().date) : base;
-    if (!hydrated || firstRun) return pool.slice(0, 4);
-    return rankStarters(pool, ux().topics, recents(), 4);
+    const dated = hydrated ? withDated(base, nowLA().date) : base;
+    const ORDER: Topic[] = ['clubs', 'games', 'resources', 'school_day', 'calendar', 'courses'];     // what a first-timer finds most useful first; teacher lookups last
+    const rank = (t: Topic) => { const i = ORDER.indexOf(t); return i < 0 ? ORDER.length : i; };
+    const pool = dated.filter((s) => !COVERED_BY_TODAY.test(s.label)).sort((a, b) => rank(a.topic) - rank(b.topic));     // the Today row above already answers lunch, the next home game and the next break
+    if (!hydrated || firstRun) return pool.slice(0, 3);
+    return rankStarters(pool, ux().topics, recents(), 3);
   }, [role, hydrated, firstRun, empty]);   // eslint-disable-line react-hooks/exhaustive-deps
   const recentShown = useMemo(() => (hydrated && empty ? recents().slice(0, 2) : []), [hydrated, empty]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -301,6 +306,12 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
     <div className="inline-flex items-center">
       <Preferences role={role} campus={campus} onRole={chooseRole} onCampus={chooseCampus} />
       <span aria-hidden className="mx-0.5 h-3.5 w-px bg-[var(--line)]" />
+      {!empty && (
+        <>
+          <button type="button" onClick={clear} className="tap-h inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-3 py-1.5 text-[12px] font-semibold text-brand-800 transition hover:bg-brand-200"><SquarePen className="h-3.5 w-3.5" aria-hidden />New chat</button>
+          <span aria-hidden className="mx-0.5 h-3.5 w-px bg-[var(--line)]" />
+        </>
+      )}
       <button type="button" onClick={() => openIdeas('button')} aria-haspopup="dialog"
               className="tap-h inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-brand-700 transition hover:bg-brand-100">
         <Lightbulb className="h-3.5 w-3.5" aria-hidden />Ideas
@@ -321,9 +332,6 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
                 onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                 placeholder={empty ? PLACEHOLDERS[phIdx] : 'Ask a follow-up…'} aria-label="Ask Nueva AI"
                 className="bare max-h-40 min-h-[2.75rem] min-w-0 flex-1 resize-none bg-transparent py-3 text-base outline-none placeholder:text-[var(--ink-2)] sm:text-[15px]" />
-      {messages.length > 0 && (
-        <button type="button" onClick={clear} aria-label="New chat" title="New chat" className="ink-2 tap-box h-11 shrink-0 gap-1.5 rounded-full px-3 text-xs font-semibold hover:bg-[var(--surface-2)] max-sm:w-11 max-sm:px-0"><SquarePen className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">New chat</span></button>
-      )}
       {busy ? (
         <button type="button" onClick={() => abortRef.current?.abort()} aria-label="Stop answering"
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-900 text-white transition hover:bg-brand-700">
@@ -343,18 +351,17 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
       <p className="sr-only-live" role="status" aria-live="polite">{announce}</p>
       {empty ? (
         <div className="scroll-thin hero-glow relative min-h-0 flex-1 overflow-y-auto">
-          <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-4 pb-16 pt-10 md:px-6">
+          <div className="relative mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-4 pb-16 pt-6 sm:pt-10 md:px-6">
             <div className="animate-rise">
               <p className="mb-1 flex items-center gap-2 text-lg font-semibold text-brand-600"><Logo size={22} />{greeting}</p>
               <h1 className="text-balance text-4xl font-bold leading-[1.1] tracking-tight text-brand-900 md:text-[3.25rem]">
                 What would you like to <span className="bg-gradient-to-r from-brand-600 to-sky-500 bg-clip-text text-transparent">know</span>?
               </h1>
-              {firstRun && (
-                <p className="mt-3 max-w-xl text-[15px] leading-snug text-brand-700 sm:text-base">Ask in plain English, like a text to a friend who knows the school. Tap one to try it.</p>
-              )}
+              <p className="mt-3 max-w-xl text-[15px] leading-snug text-brand-700 sm:text-base">Lunch, games, the calendar and school info, answered in plain English from Nueva’s own pages.</p>
             </div>
 
-            <div className="animate-rise mt-8" style={{ animationDelay: '70ms' }}>{composer}</div>
+            <div className="animate-rise mt-7" style={{ animationDelay: '70ms' }}>{composer}</div>
+            <TodayRow campus={campus} onCampus={chooseCampus} onAsk={(q) => send(q, 'today')} firstRun={firstRun} />
             <div className="animate-rise relative z-20 mt-3 text-center" style={{ animationDelay: '100ms' }}>{prefs}</div>
 
             {recentShown.length > 0 && (
@@ -387,7 +394,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
             {firstRun && <p className="ink-2 mt-3 text-center text-[12px] leading-snug">Answers come from Nueva’s calendar, lunch menus and school documents, and can be wrong. Check the sources.</p>}
 
             <WhatsNew />
-            <Happening campus={campus} onCampus={chooseCampus} onOpenCalendar={onOpenCalendar} onAsk={(q) => send(q, 'starter')} />
+            <Happening campus={campus} onOpenCalendar={onOpenCalendar} />
             <InstallPrompt idle={empty && !input && !busy && !ideasOpen} />
           </div>
         </div>

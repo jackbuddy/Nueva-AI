@@ -53,6 +53,8 @@ UNIT = [
     "test_repo_hygiene.py",        # config drift: pinned dependencies, one Python version, every import declared
     "test_backup_llm.py",          # the optional second model provider: off by default, only after every Groq model failed, daily cap, held visitors excluded
     "test_scan_secrets.py",        # scripts/scan_secrets.py: what it catches and ignores, masked output, and that the repo itself is clean
+    "test_tile_answers.py",        # tile_answers.py: no-model answers behind the Today tiles (next break, next home game)
+    "test_activation_report.py",   # scripts/activation_report.py: first-seen cohorts, engagement, return-rate denominators, tester exclusion (fake rows)
     "test_gap_backlog.py",         # scripts/gap_backlog.py: grouping, safety, privacy and triage of the knowledge backlog (fake rows)
     "test_knowledge_research.py",  # the researched knowledge files: sources and dates, MS vs US kept apart, uncertainty preserved, fact checker
     "test_adversarial.py",         # adversarial: attack corpus + evasions + look-alikes through guard, strikes, scrub, leak check and the API

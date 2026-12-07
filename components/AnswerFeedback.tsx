@@ -18,6 +18,11 @@ export type FbPatch = Partial<Pick<Message, 'feedback' | 'fbReason' | 'fbDone' |
 const btn = 'tap-box h-9 gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition focus-visible:outline-2';
 const idle = 'border-[var(--line)] bg-white text-brand-800 hover:border-brand-300 hover:bg-brand-50';
 const on = 'border-brand-900 bg-brand-900 text-white';
+// the two answers get their own quiet colour so what each button does is clear before it is pressed: green-teal for yes, rose for no
+const yesIdle = 'border-teal-200 bg-teal-50/60 text-teal-800 hover:border-teal-400 hover:bg-teal-50';
+const yesOn = 'border-teal-700 bg-teal-700 text-white';
+const noIdle = 'border-rose-200 bg-rose-50/60 text-rose-800 hover:border-rose-400 hover:bg-rose-50';
+const noOn = 'border-rose-600 bg-rose-600 text-white';
 
 export function AnswerFeedback({ m, onPatch }: { m: Message; onPatch: (p: FbPatch) => void }) {
   const why = fallbackWhy(m);
@@ -68,13 +73,13 @@ export function AnswerFeedback({ m, onPatch }: { m: Message; onPatch: (p: FbPatc
         <span className={`ink-2 text-[12px] font-medium ${mode === 'check' ? 'max-sm:basis-full' : ''}`}>{mode === 'check' ? 'Did this answer your question?' : 'Was this helpful?'}</span>
         {mode === 'check' ? (
           <>
-            <button type="button" onClick={() => answer('yes')} aria-pressed={m.check === 'yes'} className={`${btn} ${m.check === 'yes' ? on : idle}`}><Check className="h-3.5 w-3.5" aria-hidden />Yes</button>
-            <button type="button" onClick={() => answer('no')} aria-pressed={m.check === 'no'} className={`${btn} ${m.check === 'no' ? on : idle}`}><ThumbsDown className="h-3.5 w-3.5" aria-hidden />Not really</button>
+            <button type="button" onClick={() => answer('yes')} aria-pressed={m.check === 'yes'} className={`${btn} ${m.check === 'yes' ? yesOn : yesIdle}`}><Check className="h-3.5 w-3.5" aria-hidden />Yes</button>
+            <button type="button" onClick={() => answer('no')} aria-pressed={m.check === 'no'} className={`${btn} ${m.check === 'no' ? noOn : noIdle}`}><ThumbsDown className="h-3.5 w-3.5" aria-hidden />Not really</button>
           </>
         ) : (
           <>
-            <button type="button" onClick={() => rate('up')} aria-pressed={m.feedback === 'up'} aria-label="Yes, helpful" className={`${btn} ${m.feedback === 'up' ? on : idle}`}><ThumbsUp className="h-3.5 w-3.5" aria-hidden />Yes</button>
-            <button type="button" onClick={() => rate('down')} aria-pressed={m.feedback === 'down'} aria-label="No, not helpful" className={`${btn} ${m.feedback === 'down' ? on : idle}`}><ThumbsDown className="h-3.5 w-3.5" aria-hidden />No</button>
+            <button type="button" onClick={() => rate('up')} aria-pressed={m.feedback === 'up'} aria-label="Yes, helpful" className={`${btn} ${m.feedback === 'up' ? yesOn : yesIdle}`}><ThumbsUp className="h-3.5 w-3.5" aria-hidden />Yes</button>
+            <button type="button" onClick={() => rate('down')} aria-pressed={m.feedback === 'down'} aria-label="No, not helpful" className={`${btn} ${m.feedback === 'down' ? noOn : noIdle}`}><ThumbsDown className="h-3.5 w-3.5" aria-hidden />No</button>
           </>
         )}
       </div>

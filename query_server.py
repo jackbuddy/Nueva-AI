@@ -33,6 +33,7 @@ from followup import grade_relevant, valid_grade
 from intent import is_lunch_question
 import guard
 import lunch_lookup
+import tile_answers
 from prompts import PERSONA_BLOCKS, PERSONA_CALENDAR, PERSONA_LUNCH, PERSONA_SOURCES, SYSTEM_PERSONA, persona_for      # noqa: F401  (the prompt lives in prompts.py)
 import refusal
 import audience
@@ -450,8 +451,9 @@ def suggestions_for(result: dict, query: str, grade: int | None = None, history=
     if events and intent:
         if intent.kind == "game":
             sport = intent.sport or ""
-            out += [{"label": "Show all home games", "query": f"What are all the {sport} home games?".replace("  ", " ")},
-                    {"label": "When is practice?", "query": f"What time is {sport or 'team'} practice?"}]
+            out += [{"label": "Show all home games", "query": f"What are all the {sport} home games?".replace("  ", " ")}]
+            # "when is practice" only makes sense for a named team; for a general "next home game" the useful next step is the week's schedule
+            out += [{"label": "When is practice?", "query": f"What time is {sport} practice?"}] if sport else [{"label": "What games are this week?", "query": "What games are this week?"}]
         elif intent.kind == "practice" and intent.sport:
             out += [{"label": "When is the next game?", "query": f"When is the next {intent.sport} game?"}]
         elif intent.sport:
@@ -461,7 +463,17 @@ def suggestions_for(result: dict, query: str, grade: int | None = None, history=
             out += [{"label": "What time is each block?", "query": "What time is each block?"},
                     {"label": "What about tomorrow?", "query": "Is tomorrow an A day or B day?"}]
         elif intent.category == "no_school":
-            out += [{"label": "What's happening this week?", "query": "What events are happening this week?"}]
+            ev_text = " ".join(str(e.get("summary") or (e.get("metadata") or {}).get("summary") or "") for e in events[:4])
+            brk = re.search(r"\b(winter|spring|thanksgiving|february|summer)\s+break\b", q_eff, re.I) or (re.search(r"\bbreak\b", q_eff, re.I) and re.search(r"\b(winter|spring|thanksgiving|february|summer)\s+break\b", ev_text, re.I))
+            if brk:     # a break was the question: the natural next questions are when school resumes and what comes after it
+                name = brk.group(1).lower()
+                after = {"thanksgiving": ("Winter break", "When is winter break?"), "winter": ("February break", "When is February break?"),
+                         "february": ("Spring break", "When is spring break?"), "spring": ("Last day of school", "When is the last day of school?")}.get(name)
+                out += [{"label": "When does school resume?", "query": f"When does school resume after {name} break?"}]
+                if after:
+                    out.append({"label": f"{after[0]}?" if after[0] != "Last day of school" else "Last day of school?", "query": after[1]})
+            else:
+                out += [{"label": "What's happening this week?", "query": "What events are happening this week?"}]
         out.append({"label": "Open the calendar", "action": "calendar"})
     else:
         sources = {(d.get("metadata") or {}).get("source", "") for d in docs}
@@ -1028,6 +1040,8 @@ def _cache_key(req: QueryRequest, now: datetime):
         return None                    # tailored to the grade: must not be served to (or learned from) anyone else
     if is_lunch_question(req.query):
         return None                    # lunch depends on the campus (saved setting) and on today's date: never shared through L1 or L2
+    if tile_answers.is_tile_question(req.query):
+        return None                    # next home game / next break differ by campus: a cached answer for one campus must not be served to the other
     return (_norm(req.query), now.strftime("%Y-%m-%d"), req.model or LLM_MODEL)
 
 
@@ -1192,7 +1206,9 @@ def _direct(req: QueryRequest, result: dict, now: datetime) -> dict | None:
     A user-chosen model (the model picker / evaluation) always goes to the model."""
     if req.model:
         return None
-    d = direct.direct_answer(req.query, result, [t.model_dump() for t in req.history], req.campus, req.grade, now.date())
+    hist = [t.model_dump() for t in req.history]
+    d = tile_answers.tile_answer(req.query, now.date(), req.campus, lambda a, b, c: calendar_events(start=a, to=b, category=c, q="", limit=500 if not c else 300)["events"],
+                                 hist, now.strftime("%H:%M")) or direct.direct_answer(req.query, result, hist, req.campus, req.grade, now.date())
     if d is not None and refusal.detect(d["answer"])["refusal"]:
         return None                          # a direct answer is never a refusal; if it reads like one, let the model word it
     return d
