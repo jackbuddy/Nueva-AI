@@ -16,6 +16,7 @@ T.check("a GitHub token and a private key block are found", len(scan("a.py", "t=
 T.check("a secret-named variable with a long literal is found", any("assign" in r for r in rules(scan("a.py", 'PROXY_' + 'KEY = "k7Hs9dLq' + '2Wm4Zx8Vb1Nc"'))))
 T.check("the same name read from the environment is fine", not scan("a.py", 'PROXY_KEY = os.getenv("PROXY_KEY", "")') and not scan("a.ts", "const k = process.env.PROXY_KEY"))
 T.check("placeholders and the jwt.io sample are ignored", not scan("t.py", 'x = "gsk_abcdefghijklmnop1234567890"; GROQ_API_KEY = "ci-offline-dummy"') and not scan("t.py", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkw.abcdefghijklmn"))
+T.check("the name of an environment variable is not a secret, a mixed-case literal still is", not scan("a.py", 'p = dict(key_env="CLOUDFLARE_API_TOKEN")') and any("assign" in r for r in rules(scan("a.py", 'API_KEY = "Sk7Hs9dLq2Wm4Zx8"'))))
 T.check("a browser storage key name is not a secret", not scan("a.tsx", "const TOKEN_KEY = 'nuevai.metrics.token';"))
 T.check("a personal email in code is found; in a test, a doc or a fake domain it is not",
         len(scan("pipeline/x.py", 'UA = "bot (contact jane.doe@gmail.com)"')) == 1 and not scan("test_x.py", 'a = "jane.doe@gmail.com"') and not scan("README.md", "write jane.doe@gmail.com")

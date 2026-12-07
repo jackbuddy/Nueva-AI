@@ -44,24 +44,24 @@ COOLDOWN_MAX_S = 3600.0
 # name -> preset. limits are the free plan's published numbers when we last checked (December 2026); override with <NAME>_DAILY_CALLS / <NAME>_RPM.
 # trains: whether the provider's free plan may use prompts to improve its products ("yes", "no", "depends"), shown on Insights so the choice stays visible.
 PRESETS: dict[str, dict] = {
-    "cloudflare": dict(title="Cloudflare Workers AI", url="https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1", key="CLOUDFLARE_API_TOKEN",
+    "cloudflare": dict(title="Cloudflare Workers AI", url="https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1", key_env="CLOUDFLARE_API_TOKEN",
                        needs={"account": "CLOUDFLARE_ACCOUNT_ID"}, model="@cf/meta/llama-3.3-70b-instruct-fp8-fast", rpm=60, daily=300, trains="no",
                        note="10,000 free Neurons a day; the daily call cap keeps us inside it"),
-    "github": dict(title="GitHub Models", url="https://models.github.ai/inference", key="GITHUB_MODELS_TOKEN", model="openai/gpt-4.1-mini", rpm=15, daily=150, trains="no",
+    "github": dict(title="GitHub Models", url="https://models.github.ai/inference", key_env="GITHUB_MODELS_TOKEN", model="openai/gpt-4.1-mini", rpm=15, daily=150, trains="no",
                    note="free with a GitHub account; limits depend on the account's Copilot plan"),
-    "gemini": dict(title="Google Gemini", url="https://generativelanguage.googleapis.com/v1beta/openai", key="GEMINI_API_KEY", model="gemini-flash-lite-latest",
+    "gemini": dict(title="Google Gemini", url="https://generativelanguage.googleapis.com/v1beta/openai", key_env="GEMINI_API_KEY", model="gemini-flash-lite-latest",
                    rpm=15, daily=1000, trains="yes", max_tokens=1200,
                    note="the cap is ours; Google's own daily limit is enforced by its 429 (the provider then rests an hour). Free plan: prompts may be used to improve Google's products"),
-    "openrouter": dict(title="OpenRouter", url="https://openrouter.ai/api/v1", key="OPENROUTER_API_KEY", model="openai/gpt-oss-120b:free", rpm=20, daily=50, trains="depends",
+    "openrouter": dict(title="OpenRouter", url="https://openrouter.ai/api/v1", key_env="OPENROUTER_API_KEY", model="openai/gpt-oss-120b:free", rpm=20, daily=50, trains="depends",
                        extra={"reasoning": {"effort": "low"}},
                        note="free models: 50 calls a day, 1,000 after a one-time $10 credit purchase (set OPENROUTER_DAILY_CALLS=1000); turn off providers that train on prompts in its privacy settings"),
-    "cerebras": dict(title="Cerebras", url="https://api.cerebras.ai/v1", key="CEREBRAS_API_KEY", model="gpt-oss-120b", rpm=5, daily=1000, trains="no",
+    "cerebras": dict(title="Cerebras", url="https://api.cerebras.ai/v1", key_env="CEREBRAS_API_KEY", model="gpt-oss-120b", rpm=5, daily=1000, trains="no",
                      extra={"reasoning_effort": "low"}, note="trial credit, then paid"),
-    "groq_paid": dict(title="Groq (pay as you go)", url="https://api.groq.com/openai/v1", key="GROQ_PAID_API_KEY", model="openai/gpt-oss-120b", rpm=200, daily=2000, trains="no",
+    "groq_paid": dict(title="Groq (pay as you go)", url="https://api.groq.com/openai/v1", key_env="GROQ_PAID_API_KEY", model="openai/gpt-oss-120b", rpm=200, daily=2000, trains="no",
                       extra={"reasoning_effort": "low"}, note="the same models as the free plan on a billed key: about $0.0006 an answer; the daily cap bounds the bill"),
 }
 for _i, _sfx in enumerate(("", "_2", "_3", "_4"), start=1):
-    PRESETS[f"custom{_i}"] = dict(title=f"Custom provider {_i}", url_env=f"BACKUP_LLM{_sfx}_BASE_URL", key=f"BACKUP_LLM{_sfx}_API_KEY", model_env=f"BACKUP_LLM{_sfx}_MODEL",
+    PRESETS[f"custom{_i}"] = dict(title=f"Custom provider {_i}", url_env=f"BACKUP_LLM{_sfx}_BASE_URL", key_env=f"BACKUP_LLM{_sfx}_API_KEY", model_env=f"BACKUP_LLM{_sfx}_MODEL",
                                   daily_env=f"BACKUP_LLM{_sfx}_DAILY_CALLS", model="", rpm=60, daily=300, trains="depends", note="set by BACKUP_LLM variables")
 
 # Gemini first (fast, cheap, the largest free daily allowance we use), then the other free plans, the billed safety net last
@@ -334,7 +334,7 @@ def build(name: str, env=os.environ, transport=None, clock=time.time) -> Provide
         url = url.replace("{" + k + "}", val) if val else url
     model = (env.get(p["model_env"], "") if "model_env" in p else "") or env.get(f"{up}_MODEL", "") or p["model"]
     daily = _env_int(env, p.get("daily_env", ""), 0) or _env_int(env, f"{up}_DAILY_CALLS", p["daily"])
-    return Provider(name=name, title=p["title"], url=url.strip(), key=env.get(p["key"], "").strip(), model=model.strip(), rpm=_env_int(env, f"{up}_RPM", p["rpm"]),
+    return Provider(name=name, title=p["title"], url=url.strip(), key=env.get(p["key_env"], "").strip(), model=model.strip(), rpm=_env_int(env, f"{up}_RPM", p["rpm"]),
                     daily=daily, trains=p["trains"], note=p["note"], extra=dict(p.get("extra") or {}), max_tokens=p.get("max_tokens"), transport=transport, clock=clock)
 
 

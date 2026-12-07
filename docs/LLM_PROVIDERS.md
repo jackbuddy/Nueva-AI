@@ -85,7 +85,7 @@ the context or invent details.
 - A local server (not on Render) with a provider key set sends its questions to the providers first (`LOCAL_PROVIDERS_FIRST`, on by default), so dev work and
   evals spend Gemini's allowance, not Groq's. Better still, set `GROQ_DEV_API_KEY` in your local `.env` to a key from a second, free Groq organization: local runs
   then use that key and never touch production. Without either, the server prints a warning at start.
-- Evals are small by default: `eval_golden.py` runs 25 questions (`--limit 0` for all), `eval_quality.py --mode llm` a 15-question sample (`--all`),
+- Evals are small by default: `eval_golden.py` runs 25 questions (`--limit 0` for all), `eval_quality.py --mode llm` a 15-question sample (`--full`),
   `eval_redteam.py` 5 model questions. The nightly golden run is manual only (Actions → Nightly quality) and asks 20. CI and the nightly tests use a fake key.
 
 ## How the free plans are protected

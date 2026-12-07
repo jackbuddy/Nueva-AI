@@ -43,6 +43,7 @@ EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\b")
 
 
 PLACEHOLDER = re.compile(r"(?i)abcdefg|abcd.*efgh|1234567|xxxx|your[_-]|dummy|offline|fake|example|changeme|placeholder|eyJzdWIiOiIxMjM0NTY3ODkw")
+ENV_NAME = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")     # "CLOUDFLARE_API_TOKEN": the NAME of an environment variable (read with os.getenv elsewhere), not its value
 STORAGE_KEY = re.compile(r"^[a-z][A-Za-z]{0,13}(?:[._-](?:[A-Za-z]{1,14}|v\d+))+$")          # 'nuevai.metrics.token', 'insights-viewer': names of browser storage slots (words, optionally a version like v1), not secrets
 
 
@@ -84,7 +85,7 @@ def scan_text(rel: str, text: str, allow_emails: set[str] = frozenset()) -> list
                 if not PLACEHOLDER.search(m.group(0)):
                     out.append((n, f"key: {name}", mask(m.group(0))))
         m = ASSIGN.search(line)
-        if m and not PLACEHOLDER.search(m.group(1)) and not STORAGE_KEY.match(m.group(1)) and not re.search(r"os\.(?:getenv|environ)|process\.env|\$\{?[A-Z_]+", line):
+        if m and not PLACEHOLDER.search(m.group(1)) and not STORAGE_KEY.match(m.group(1)) and not ENV_NAME.match(m.group(1)) and not re.search(r"os\.(?:getenv|environ)|process\.env|\$\{?[A-Z_]+", line):
             out.append((n, "assign: secret-like name with a literal value", mask(m.group(1))))
         if ext in CODE_EXT and not is_test(rel):
             for m in EMAIL.finditer(line):

@@ -683,8 +683,8 @@ def main() -> int:
     ap.add_argument("--category", default="")
     ap.add_argument("--persona", default="")
     ap.add_argument("--ids", default="")
-    ap.add_argument("--sample", type=int, default=0, help="stratified sample of N questions (round robin over categories); --mode llm defaults to 15")
-    ap.add_argument("--all", action="store_true", help="--mode llm: run every question (each one is a model answer on the shared daily budget)")
+    ap.add_argument("--sample", type=int, default=0, help="stratified sample of N questions (round robin over categories); --mode llm defaults to 15 (--full for all)")
+    ap.add_argument("--full", action="store_true", help="--mode llm: run every question (each one is a model answer on the shared daily budget)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--prefer", default="", help="comma list of categories to fill first when sampling")
     ap.add_argument("--only-failed", default="", help="earlier data/eval/quality_*.json; rerun only what did not pass")
@@ -701,7 +701,7 @@ def main() -> int:
     ap.add_argument("--no-fail", action="store_true", help="always exit 0")
     ap.add_argument("--natural", action="store_true", help="use eval/natural_set.json (natural rewordings; see eval_natural.py) instead of the golden set")
     a = ap.parse_args()
-    if a.mode == "llm" and not a.sample and not a.all and not a.ids:
+    if a.mode == "llm" and not a.sample and not a.full and not a.ids:
         a.sample = 15                  # model answers share the students' daily budget: a sample by default, --all for the full set
     if a.natural:
         a.file = str(HERE / "eval" / "natural_set.json")
