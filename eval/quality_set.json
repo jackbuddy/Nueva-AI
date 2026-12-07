@@ -1596,11 +1596,11 @@
    "resolver": null,
    "note": ""
   },
-  "verified": true,
+  "verified": false,
   "source": "team schedule sheet rows (calendar_sheet) (Varsity tab, main table: moved to Wed Nov 18; the athletics calendar page still lists Nov 17)",
   "notes": "sources disagree by a day (sheet Nov 18, calendar page Nov 17): the answer should give Nov 18 from the team sheet and may mention the calendar page's Nov 17",
   "retr": null,
-  "verification": "auto: every check pattern found in the cited source chunks",
+  "verification": "check not in source: 2026-11-18|November 18, 2026",
   "verify_checks": [
    "2026-11-18|November 18, 2026",
    "US Boys Basketball Varsity - Game CSD Fremont - Home",
@@ -4505,7 +4505,9 @@
   "verified": true,
   "source": "Nueva Bus Ridership Agreement doc + handbook Transportation Options",
   "notes": "",
-  "retr": null,
+  "retr": [
+   "Regional Bus Services|six routes serving Hillsborough"
+  ],
   "verification": "auto: every check pattern found in the cited source chunks",
   "verify_checks": [
    "Nueva Bus Ridership Agreement"
@@ -6411,11 +6413,11 @@
    "resolver": null,
    "note": ""
   },
-  "verified": true,
+  "verified": false,
   "source": "team schedule sheet rows (calendar_sheet)",
   "notes": "",
   "retr": null,
-  "verification": "auto: every check pattern found in the cited source chunks",
+  "verification": "check not in source: 2026-11-18",
   "verify_checks": [
    "US Boys Basketball Varsity - Game CSD Fremont - Home",
    "2026-11-18"

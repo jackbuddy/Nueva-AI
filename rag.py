@@ -122,7 +122,11 @@ SYNONYMS = {
     r"\bapplication fees?\b|\bfee to apply\b|\bhow (do|can) i apply\b|\bapply(ing)? (to|for|at) nueva\b|\badmissions?\b": "admissions apply Ravenna application fee family information form visit and apply",
     # outside-in questions from people new to the school: the records are titled by the question, the words below match them
     r"\bhow many (?:students|kids|children)\b.{0,20}\b(?:go to|goes to|attend|attends|are there at|are at|are enrolled|enrolled)\b|\benrol?lment\b|\bstudent bod(?:y|ies)\b|\bhow (?:big|large) is (?:nueva|the school)\b|\bschool size\b": "How many students go to Nueva total enrollment faculty and staff",
-    r"\bselectiv\w*|\bacceptance rates?\b|\badmit rates?\b|\bhow (?:hard|difficult|competitive)\b.{0,25}\b(?:get in|get into|admission|admissions|apply)\b|\bwhat percent\w* (?:of )?(?:applicants|students) (?:get in|are admitted|are accepted)\b": "selectivity openings per grade admission decisions admit waitpool not published",
+    r"\bselectiv\w*\b.{0,40}\b(?:admissions?|nueva|the school|to get in|applicants?)\b|\b(?:admissions?|nueva|the school)\b.{0,30}\bselectiv\w*|\bacceptance rates?\b|\badmit rates?\b|\bhow (?:hard|difficult|competitive)\b.{0,25}\b(?:get in|get into|admission|admissions|apply)\b|\bwhat percent\w* (?:of )?(?:applicants|students) (?:get in|are admitted|are accepted)\b": "selectivity openings per grade admission decisions admit waitpool not published",
+    r"\b(?:coding|programming|computer science|cs|ai|a\.i\.|artificial intelligence|machine learning|ml)\b.{0,25}\bclubs?\b|\bclubs?\b.{0,25}\b(?:coding|programming|computer science|ai|artificial intelligence|machine learning)\b": "AI/ML Club coding programming computer science robotics club",
+    # spring-semester course schedule: the teaching records are tagged "Spring 2027 (draft: still being updated)"
+    r"\bspring\b.{0,25}\b(?:course|class)\w*\b.{0,20}\b(?:schedule|offerings?|list|available)\b|\b(?:course|class)\w*\b.{0,25}\bspring\b|\bspring (?:semester|term|courses|classes)\b": "Spring 2027 (draft: still being updated) courses blocks and rooms teaching assignments",
+    r"\b(?:start|starting|create|creating|form|forming|make|making|found|propose)\b.{0,20}\b(?:a |an |my own )?(?:new )?clubs?\b": "Club Policies starting a new club application form guidelines",
     r"\bhead of school\b|\bprincipal\b|\bdivision heads?\b|\bwho (runs|leads) (nueva|the school)\b|\bwho is in charge\b|\b(upper|middle|lower) school (head|director)\b": "Head of School Division Head leadership team",
     r"\bparking\b|\bpark (on|at|in)\b|\bpark my car\b|\bdrive to school\b|\bdriving to school\b": "parking request form Gr. 11 & 12 driving to campus",
     r"\breport\w*\b.{0,25}\babsen\w+|\babsen\w+.{0,25}\breport\w*|\bcall(ing)? in sick\b|\bout sick\b|\bsick (day|note)\b": "attendance reporting form absence reporting US Attendance Reporting Form",
@@ -1058,6 +1062,9 @@ class Retriever:
             if not clubs and prev_user and len(query.split()) <= 6:
                 clubs = self.club_chunks(prev_user)
             pinned += clubs
+            if not clubs and CLUB_Q.search(resolved) and re.search(r"\b(?:is|are) there\b|\b(?:does|do)\b.{0,25}\bhave\b|\bany\b", resolved, re.I):
+                # "is there a cheerleading club?": with no club of that name the full 2026-27 list is what proves it (an athletics page must not stand in for it)
+                pinned += [r for r in self._by_source("school_clubs", ["outline"]) if "2026-27" in (r.get("metadata") or {}).get("title", "")][:1]
         except Exception as e:
             print(f"pinned lookup failed: {e}", flush=True)
         self.sb()      # create the client once, before worker threads import it concurrently
@@ -1139,6 +1146,11 @@ class Retriever:
         if game_flags["us_only"]:
             # the vector search can also surface a Middle School game row: an Upper School asker does not see those either
             docs = [d for d in docs if not ((d.get("metadata") or {}).get("source") in ("calendar", "calendar_sheet") and understand.row_division(d) in ("MS", "LS"))]
+        if CLUB_Q.search(resolved):
+            # an earlier draft of the clubs catalog ("Under Construction") must not take context room from the current 2026-27 list
+            is_cat = lambda d: bool(re.search(r"\bcatalog\b|affinity groups", (d.get("metadata") or {}).get("title", ""), re.I))
+            if any(is_cat(d) and not freshness.meta_of(d)["stale"] for d in docs):
+                docs = [d for d in docs if not (is_cat(d) and freshness.meta_of(d)["stale"])]
         # A confident structured answer (the calendar rows for a team / date / day-type question, a teaching record, a club record) needs
         # little else: fewer documents = fewer tokens and a faster, more direct answer. Links and the best documents stay.
         structured = None

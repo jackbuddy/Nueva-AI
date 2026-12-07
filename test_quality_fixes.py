@@ -291,6 +291,12 @@ check("synonyms: 'when do practices start' pulls the 'First Day of Practice' row
 check("synonyms: an ordinary practice or season question is not rewritten into a start-date question",
       all("first day of practice" not in rag.expand_query(q).lower() for q in ("what time is practice on thursday", "when is the next practice", "is the season over", "who coaches varsity", "What forms does my athlete need before the first practice?")))
 
+check("synonyms: enrollment, selectivity, spring schedule, coding clubs and starting a club each expand to the record's own words",
+      all(x.lower() in rag.expand_query(q).lower() for q, x in [("How many students go to Nueva?", "total enrollment"), ("How selective is admissions?", "not published"),
+          ("Is the Spring 2027 course schedule available yet?", "still being updated"), ("Are there any coding or AI clubs?", "AI/ML Club"), ("How do I start a new club?", "Club Policies")]))
+check("synonyms: look-alikes are left alone (a club's student count, a spring sports question, a selective course)",
+      all(x.lower() not in rag.expand_query(q).lower() for q, x in [("How many students are in the robotics club?", "total enrollment"), ("What spring sports are there?", "still being updated"),
+          ("What is the most selective course?", "not published"), ("When does the club meet?", "Club Policies")]))
 LINKQ = lambda q: [c for c, rx in rag.LINK_INTENTS if rx.search(q)]
 check("link cards: booking and payment questions still get their cards",
       all(LINKQ(q) for q in ("How do I book a campus tour?", "how do i sign up for a tour", "How do I schedule a tour", "where do i sign up for a locker", "how do i give money to the school",

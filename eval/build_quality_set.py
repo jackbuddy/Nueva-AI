@@ -533,7 +533,7 @@ RETR = {  # retrieval-mode expectations for items whose `expect` holds answer la
     "cal-16": [r"Daylight Saving Time Ends"], "day-11": [r"November 11, 2026 - A day"], "lun-06": [r"Fall Break|No School|No classes"],
     "trap-10": [r"HoCo|homecoming"], "gm-20": [r"Summit Shasta - (Home|Away)[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*Result"], "day-08": [r"November 27, 2026 - No classes"], "day-09": [r"October 30, 2026 - No classes"],
     "ath-07": [r"Varsity offerings by season|Fall: Girls Volleyball"], "ath-06": [r"Varsity offerings by season|Fall: Girls Volleyball"], "ath-05": [r"Flag Football"],
-    "trap-05": [r"Varsity offerings by season|Fall: Girls Volleyball"], "club-12": [r"119 listed"], "crs-05": [r"explicitly not designed to prepare students for AP exams"],
+    "trap-05": [r"Varsity offerings by season|Fall: Girls Volleyball"], "club-12": [r"119 listed"], "camp-08": [r"Regional Bus Services|six routes serving Hillsborough"], "crs-05": [r"explicitly not designed to prepare students for AP exams"],
     "gm-10": [r"CCS FInals"], "ev-07": [r"HoCo"], "ev-08": [r"senior night"], "pol-14": [r"honor code|Academic Integrity"], "ms-05": [r"MS Halloween Parade"],
     "mp-15": [r"First Day of Practice"], "sp-02": [r"Flag Football"], "sp-08": [r"softball"], "sp-13": [r"no game schedule published yet"], "pol-08": [r"closed-campus school for grades 9 & 10"],
 }
