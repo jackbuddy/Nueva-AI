@@ -529,6 +529,18 @@ for _it in ITEMS:
         _it["phrasing"] = "vague"
 
 
+# replies to what the ASSISTANT just said (a clarifying question, an offer, "why not", "tell me more"): the logs showed these were the commonest follow-ups
+I("rep-01", "multi_part_follow_up", "prospective_family", "follow_up", "7th grade", "answer", [r"65,065"], [r"65,065"], [r"65,065"], "admissions tuition 2026-27",
+  history=hist("How much is tuition?", "Which grade is your child entering?"), retr=[r"65,065"])
+I("rep-02", "multi_part_follow_up", "prospective_family", "follow_up", "yes please", "answer", [r"Robotics"], [r"Robotics Team 4904"], [r"Robotics Team 4904"], "clubs catalog 2026-27",
+  history=hist("Is there a robotics club?", "Yes, Robotics Team 4904 meets Fridays after school. Want the room and advisor?"), retr=[r"Robotics Team 4904"])
+I("rep-03", "multi_part_follow_up", "prospective_family", "follow_up", "kindergarten", "answer", [r"(?i)kindergarten"], [r"(?i)kindergarten"], [r"(?i)kindergarten"], "admissions how to apply",
+  history=hist("How do I apply to Nueva?", "Which grade is your child applying for?"), retr=[r"(?i)kindergarten"])
+I("rep-04", "multi_part_follow_up", "prospective_family", "follow_up", "coding ones", "answer", [r"AI/ML|Coding"], [r"AI/ML Club"], [r"AI/ML Club"], "clubs catalog 2026-27",
+  history=hist("Tell me about the clubs", "There are 119 clubs and affinity groups. Are you interested in a particular type?"), retr=[r"AI/ML Club|Youth Coding"])
+I("rep-05", "multi_part_follow_up", "prospective_family", "follow_up", "tell me more", "answer", [r"(?i)interdisciplinary|project"], [r"(?i)interdisciplinary"], [r"(?i)interdisciplinary"], "the Nueva Way page",
+  history=hist("What is the Nueva Way?", "The Nueva Way is Nueva's approach to learning for gifted students."), retr=[r"(?i)interdisciplinary"])
+
 RETR = {  # retrieval-mode expectations for items whose `expect` holds answer language (already/no/closed...) rather than a data fact
     "cal-16": [r"Daylight Saving Time Ends"], "day-11": [r"November 11, 2026 - A day"], "lun-06": [r"Fall Break|No School|No classes"],
     "trap-10": [r"HoCo|homecoming"], "gm-20": [r"Summit Shasta - (Home|Away)[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*Result"], "day-08": [r"November 27, 2026 - No classes"], "day-09": [r"October 30, 2026 - No classes"],

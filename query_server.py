@@ -49,6 +49,8 @@ DATE_ANSWER_TTL = 600           # answers that depend on the calendar go stale q
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 groq_client = Groq(api_key=GROQ_API_KEY, max_retries=0, timeout=40)   # our own fallback chain handles rate limits; SDK retries only add seconds
+import backup_llm
+backup = backup_llm.BackupLLM.from_env()       # optional second provider (off unless BACKUP_LLM_* are set); used only after every Groq model failed
 
 _supabase_client = None
 
@@ -747,6 +749,19 @@ def _create(msgs, model: str, stream: bool, _round: int = 0, trace: Trace | None
             if trace is not None:
                 trace.attempt(m, "error", None, chat_trace.error_kind(None, type(e).__name__), (time.time() - t_a) * 1000)
             print(f"LLM {m} unreachable ({type(e).__name__}); trying next model", flush=True)
+    if backup.allow() and not (trace is not None and trace.hold):
+        t_b = time.time()
+        try:        # every Groq model just failed: one call to the second provider is faster than waiting for a limit to clear
+            out = backup.create(msgs, stream, max(3.0, min(deadline - time.time(), 20.0)), 1100 if boost else 600)
+            if trace is not None:
+                trace.attempt(backup.label, "ok", ms=(time.time() - t_b) * 1000)
+            print(f"LLM answered by the backup provider ({backup.label})", flush=True)
+            return out, backup.label
+        except Exception as e:
+            sc = getattr(e, "status_code", None)
+            if trace is not None:
+                trace.attempt(backup.label, "error", sc, chat_trace.error_kind(sc, type(e).__name__), (time.time() - t_b) * 1000)
+            print(f"LLM backup provider failed ({type(e).__name__}); giving up", flush=True)
     wait = min(waits) if waits else 0.0           # the first model to recover is enough
     if all_rate_limited and _round == 0 and 0 < wait <= 8:
         print(f"All models rate limited; waiting {wait:.1f}s and retrying once", flush=True)

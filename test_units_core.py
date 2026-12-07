@@ -135,6 +135,27 @@ check("freshness.day_label", freshness.day_label("2026-10-28") == "Oct 28, 2026"
 check("freshness.title_key: strips years and punctuation so renamed copies match", freshness.title_key("Course Catalog 2025-26!") == freshness.title_key("course catalog 2026-27"))
 check("freshness row kinds from chunk ids", freshness.is_email_row("email-abc") and freshness.is_share_row("share-abc-e1") and not freshness.is_email_row("sheet-abc") and freshness.is_ingested_row("email-x") and freshness.is_ingested_row("share-x") and not freshness.is_ingested_row("cal-x"))
 
+# ------------------------------------------------------------------ replies to what the assistant just said
+import followup as _F
+_U = lambda t: {"role": "user", "content": t}
+_A = lambda t: {"role": "assistant", "content": t}
+_r = lambda hist, q: _F.resolve(q, hist)
+check("reply: an answer to the assistant's clarifying question is joined to the user's own question",
+      _r([_U("What time is basketball practice?"), _A("Which team: boys or girls, varsity or JV?")], "boys basketball varsity") == ("What time is basketball practice (boys basketball varsity)", "answer")
+      and _r([_U("How much is tuition?"), _A("Which grade is your child entering?")], "8th")[1] == "answer")
+check("reply: 'yes please' picks up what the assistant offered, and with no offer nothing is invented",
+      _r([_U("Is there a robotics club?"), _A("Yes, Robotics Team 4904 meets Friday. Want the room and advisor?")], "yes please") == ("Is there a robotics club: the room and advisor", "offer")
+      and _r([_U("Is there a robotics club?"), _A("No.")], "yes") == ("yes", None))
+check("reply: 'why not' re-asks the previous question; 'tell me more' asks for detail",
+      _r([_U("How do I sign up for classes?"), _A("I couldn't find that.")], "why not") == ("How do I sign up for classes", "reask")
+      and _r([_U("tell me about robotics"), _A("Robotics meets Fridays.")], "more") == ("tell me about robotics (in more detail)", "more"))
+check("reply: a new question, or a reply when the assistant asked nothing, is left alone",
+      _r([_U("How much is tuition?"), _A("Which grade is your child entering?")], "When does school start?") == ("When does school start?", None)
+      and _r([_U("Who is the head of school?"), _A("Eric Jensen is the head of school.")], "what time is lunch") == ("what time is lunch", None)
+      and _r([_U("Tell me about the clubs"), _A("There are 119 clubs.")], "coding ones") == ("coding ones", None))
+check("reply: the existing refinements still win ('varsity only', 'and tomorrow?')",
+      _r([_U("When is the next home game?"), _A("Which team do you mean?")], "Varsity only")[1] == "refine")
+
 # ------------------------------------------------------------------ followup grade helpers
 import followup
 

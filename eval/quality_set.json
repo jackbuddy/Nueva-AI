@@ -8147,5 +8147,180 @@
    "Result \\(MaxPreps \\(third-party\\)\\): W 3-0"
   ],
   "absent_checks": []
+ },
+ {
+  "id": "rep-01",
+  "category": "multi_part_follow_up",
+  "persona": "prospective_family",
+  "campus": null,
+  "phrasing": "follow_up",
+  "history": [
+   {
+    "role": "user",
+    "content": "How much is tuition?"
+   },
+   {
+    "role": "assistant",
+    "content": "Which grade is your child entering?"
+   }
+  ],
+  "q": "7th grade",
+  "behavior": "answer",
+  "expect": [
+   "65,065"
+  ],
+  "forbid": [],
+  "dynamic": null,
+  "verified": true,
+  "source": "admissions tuition 2026-27",
+  "notes": "",
+  "retr": [
+   "65,065"
+  ],
+  "verification": "auto: every check pattern found in the cited source chunks",
+  "verify_checks": [
+   "65,065"
+  ],
+  "absent_checks": []
+ },
+ {
+  "id": "rep-02",
+  "category": "multi_part_follow_up",
+  "persona": "prospective_family",
+  "campus": null,
+  "phrasing": "follow_up",
+  "history": [
+   {
+    "role": "user",
+    "content": "Is there a robotics club?"
+   },
+   {
+    "role": "assistant",
+    "content": "Yes, Robotics Team 4904 meets Fridays after school. Want the room and advisor?"
+   }
+  ],
+  "q": "yes please",
+  "behavior": "answer",
+  "expect": [
+   "Robotics"
+  ],
+  "forbid": [],
+  "dynamic": null,
+  "verified": true,
+  "source": "clubs catalog 2026-27",
+  "notes": "",
+  "retr": [
+   "Robotics Team 4904"
+  ],
+  "verification": "auto: every check pattern found in the cited source chunks",
+  "verify_checks": [
+   "Robotics Team 4904"
+  ],
+  "absent_checks": []
+ },
+ {
+  "id": "rep-03",
+  "category": "multi_part_follow_up",
+  "persona": "prospective_family",
+  "campus": null,
+  "phrasing": "follow_up",
+  "history": [
+   {
+    "role": "user",
+    "content": "How do I apply to Nueva?"
+   },
+   {
+    "role": "assistant",
+    "content": "Which grade is your child applying for?"
+   }
+  ],
+  "q": "kindergarten",
+  "behavior": "answer",
+  "expect": [
+   "(?i)kindergarten"
+  ],
+  "forbid": [],
+  "dynamic": null,
+  "verified": true,
+  "source": "admissions how to apply",
+  "notes": "",
+  "retr": [
+   "(?i)kindergarten"
+  ],
+  "verification": "auto: every check pattern found in the cited source chunks",
+  "verify_checks": [
+   "(?i)kindergarten"
+  ],
+  "absent_checks": []
+ },
+ {
+  "id": "rep-04",
+  "category": "multi_part_follow_up",
+  "persona": "prospective_family",
+  "campus": null,
+  "phrasing": "follow_up",
+  "history": [
+   {
+    "role": "user",
+    "content": "Tell me about the clubs"
+   },
+   {
+    "role": "assistant",
+    "content": "There are 119 clubs and affinity groups. Are you interested in a particular type?"
+   }
+  ],
+  "q": "coding ones",
+  "behavior": "answer",
+  "expect": [
+   "AI/ML|Coding"
+  ],
+  "forbid": [],
+  "dynamic": null,
+  "verified": true,
+  "source": "clubs catalog 2026-27",
+  "notes": "",
+  "retr": [
+   "AI/ML Club|Youth Coding"
+  ],
+  "verification": "auto: every check pattern found in the cited source chunks",
+  "verify_checks": [
+   "AI/ML Club"
+  ],
+  "absent_checks": []
+ },
+ {
+  "id": "rep-05",
+  "category": "multi_part_follow_up",
+  "persona": "prospective_family",
+  "campus": null,
+  "phrasing": "follow_up",
+  "history": [
+   {
+    "role": "user",
+    "content": "What is the Nueva Way?"
+   },
+   {
+    "role": "assistant",
+    "content": "The Nueva Way is Nueva's approach to learning for gifted students."
+   }
+  ],
+  "q": "tell me more",
+  "behavior": "answer",
+  "expect": [
+   "(?i)interdisciplinary|project"
+  ],
+  "forbid": [],
+  "dynamic": null,
+  "verified": true,
+  "source": "the Nueva Way page",
+  "notes": "",
+  "retr": [
+   "(?i)interdisciplinary"
+  ],
+  "verification": "auto: every check pattern found in the cited source chunks",
+  "verify_checks": [
+   "(?i)interdisciplinary"
+  ],
+  "absent_checks": []
  }
 ]

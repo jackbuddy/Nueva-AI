@@ -160,6 +160,39 @@ def rewrite_followup(query: str, history: list[dict] | None) -> str:
     return resolve(query, history)[0]
 
 
+AFFIRM = re.compile(r"^\s*(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|absolutely|definitely)(?:[\s,]+(?:please|thanks|thank you|sure))?|go ahead|do it|that would be great|sounds good|yes to (?:both|all))\s*[.!]*\s*$", re.I)
+OFFER = re.compile(r"(?:would you like(?: me)?(?: to)?|do you want(?: me)? to|do you want|want(?: me)? to|want|shall i|should i|i can also|i can)\s+(?:to\s+)?(?P<offer>[^?.!]{4,120})\?\s*$", re.I)
+ASKED_BACK = re.compile(r"\?\s*$")
+WHY_REPLY = re.compile(r"^\s*(?:why(?: not| is that| was that)?|how come|really|are you sure)\s*\??\s*$", re.I)
+MORE_REPLY = re.compile(r"^\s*(?:tell me more|more(?: details?| info(?:rmation)?)?|elaborate|expand|go on|explain(?: more| further)?)\s*[?.!]*\s*$", re.I)
+
+
+def last_assistant(history: list[dict] | None) -> str:
+    """The assistant message that directly precedes the new user message ('' when the last turn is not an assistant's)."""
+    h = [m for m in (history or []) if m.get("content")]
+    return h[-1]["content"].strip() if h and h[-1].get("role") == "assistant" else ""
+
+
+def reply_to_assistant(q: str, prev: str, asst: str) -> tuple[str, str] | None:
+    """A short reply to what the ASSISTANT just said: an answer to its clarifying question ('which grade?' -> '7th grade'), a yes to its offer
+    ('want the room and advisor?' -> 'yes please'), 'why not' after a refusal, or 'tell me more'. Rewritten with the user's own previous question so
+    retrieval sees the topic; the model still gets the whole conversation."""
+    if not asst:
+        return None
+    base = prev.rstrip("?. ")
+    tail = " ".join(re.split(r"(?<=[.!?])\s+", asst)[-2:])
+    if AFFIRM.match(q):
+        m = OFFER.search(tail)
+        return (f"{base}: {m.group('offer').strip()}", "offer") if m else None
+    if WHY_REPLY.match(q):
+        return (base, "reask")
+    if MORE_REPLY.match(q):
+        return (f"{base} (in more detail)", "more")
+    if ASKED_BACK.search(asst) and not SELF_CONTAINED.match(q) and not q.rstrip().endswith("?") and len(_words(q)) <= 6:
+        return (f"{base} ({q.strip(' ?.!')})", "answer")
+    return None
+
+
 def resolve(query: str, history: list[dict] | None) -> tuple[str, str | None]:
     """-> (standalone question, kind). kind: refine ('only varsity', 'and the girls?'), correct ('no i mean the teachers'), swap ('the
     other one'), date ('and tomorrow?'), pronoun ('who teaches it?'), attr ('what room?'), subject ('and Block 4?'), or None when the
@@ -176,6 +209,10 @@ def resolve(query: str, history: list[dict] | None) -> tuple[str, str | None]:
     if not words or len(words) > 9 or RELDAY.search(q):
         return query, None          # "the next day" is resolved against the previous date in intent.py
 
+    asst = last_assistant(history)
+    if AFFIRM.match(q) or WHY_REPLY.match(q) or MORE_REPLY.match(q):
+        if out := reply_to_assistant(q, prev, asst):
+            return out
     if out := _variant_swap(q, prev):
         return out, "refine"
     if OTHER_ONE.match(q) and (out := _other_one(prev)):
@@ -191,6 +228,8 @@ def resolve(query: str, history: list[dict] | None) -> tuple[str, str | None]:
             # a correction re-reads the previous question with the missing piece: "why is history so terrible" + "no i mean the teachers"
             return f"{prev.rstrip('?. ')} ({body})", "correct"
 
+    if not LEAD_FOLLOW.match(q) and not has_pronoun(q) and (out := reply_to_assistant(q, prev, asst)):
+        return out            # an answer to the assistant's own question: "which grade?" -> "7th grade"
     lead = LEAD_FOLLOW.match(q)
     body = q[lead.end():] if lead else q
     body_s = body.strip()
