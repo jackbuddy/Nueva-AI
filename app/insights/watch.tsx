@@ -1,17 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bars, Card, Empty, fmtInt, fmtPct, HBars, Kpi, Meter, Notice, pac, Pill, SimpleTable, ago } from './ui';
+import { Card, Empty, fmtInt, fmtPct, HBars, Kpi, Notice, Pill, SimpleTable } from './ui';
 import type { Ctx } from './sections';
 import { Detail, WallPill, when } from './moderate';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// Two owner tools: how much of the Groq free plan is used (groq_usage.py) and a watch list of browsers that look like abuse (watch.py).
+// The per-question token split (shown on Models → Tokens) and the watch list of browsers that look like abuse (watch.py).
 
-const mins = (s?: number | null) => (s == null ? '—' : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`);
-const TONE: Record<string, 'good' | 'warn' | 'bad'> = { ok: 'good', warning: 'warn', fallback: 'warn', degraded: 'bad' };
 
-function TokenBreakdown({ tb }: { tb: any }) {
+export function TokenBreakdown({ tb }: { tb: any }) {
   if (!tb || !tb.answers) return <Card title="Where the tokens go, per question"><Empty>No answers with provider token counts in this range yet. New answers record the split; older ones cannot be broken down.</Empty></Card>;
   const parts: any[] = (tb.parts || []).filter((x: any) => x.avg != null);
   const comp = tb.completion;
@@ -43,65 +41,6 @@ function TokenBreakdown({ tb }: { tb: any }) {
       </div>
       <p className="ink-2 mt-2 text-xs">{tb.note}</p>
     </Card>
-  );
-}
-
-export function GroqLimit({ m, api, reload }: Ctx) {
-  const g = m.groq;
-  const live = m.server?.groq_live;
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const check = async () => {
-    setBusy(true); setMsg('');
-    try { await api('/api/metrics/groq-check', { method: 'POST', body: JSON.stringify({}) }); reload(); setMsg('Asked Groq. Numbers below are updated.'); }
-    catch (e: any) { setMsg(e.message || 'Could not reach Groq.'); }
-    setBusy(false);
-  };
-  if (!g) return <Empty>No Groq data yet.</Empty>;
-  return (
-    <div className="space-y-4">
-      <Notice tone={g.level === 'ok' ? 'info' : 'warn'}><strong>{g.level === 'ok' ? 'OK' : g.level === 'degraded' ? 'Degraded' : g.level === 'fallback' ? 'Using backup models' : 'Getting close'}.</strong> {g.headline}</Notice>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Kpi label="Cut-offs, last 24h" value={fmtInt(g.cutoffs_24h)} sub="times Groq refused a request (429)" />
-        <Kpi label="Tokens, last 24h" value={fmtInt(g.models.reduce((a: number, x: any) => a + x.tokens_24h, 0))} sub="this site only" />
-        <Kpi label="Daily limit per model" value={fmtInt(g.limits.tpd)} sub={`${fmtInt(g.limits.tpm)} tokens/min, ${fmtInt(g.limits.rpd)} requests/day`} />
-      </div>
-      <Card title="Each model against its daily limit" help="Rolling 24 hours: tokens age out an hour at a time, so the limit does not reset at midnight.">
-        {!g.models.length ? <Empty>No answers with token counts in the last 24 hours.</Empty> : (
-          <ul className="space-y-4">
-            {g.models.map((x: any) => (
-              <li key={x.model}>
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                  <span className="font-semibold">{x.model}</span>
-                  <span className="tabular-nums">{fmtInt(x.tokens_24h)} of {fmtInt(x.cap)} ({fmtPct(x.pct ?? 0)})</span>
-                </div>
-                <Meter value={x.tokens_24h} max={x.cap} label={`${x.model} tokens used in 24 hours`} />
-                <p className="ink-2 mt-1 text-xs">
-                  About {x.answers_left == null ? '—' : fmtInt(x.answers_left)} answers left at {x.avg_tokens_per_answer == null ? '—' : fmtInt(x.avg_tokens_per_answer)} tokens each · burning {fmtInt(x.burn_per_min)}/min over the last hour
-                  {x.exhaust_eta ? ` · runs out about ${when(x.exhaust_eta)} at that pace` : ''} · frees {fmtInt(x.frees_in_1h)} within the hour, {fmtInt(x.frees_in_6h)} within 6 hours · {x.cutoffs_24h} cut-offs{x.est_tokens ? ` · ${fmtInt(x.est_tokens)} tokens estimated` : ''}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-      <TokenBreakdown tb={m.token_breakdown} />
-      <Card title="Tokens per hour" right={<span className="ink-2 text-xs">oldest to newest</span>}>
-        <Bars title="Tokens per hour, last 24 hours" data={g.hourly.map((h: any) => ({ label: when(h.t), value: h.tokens, tip: `${when(h.t)}: ${fmtInt(h.tokens)} tokens, ${h.answers} answers, ${h.n429} cut-offs` }))} unit=" tokens" />
-      </Card>
-      <Card title="What Groq says" right={<button type="button" disabled={busy} onClick={check} className="tap-box rounded-full bg-brand-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{busy ? 'Checking…' : 'Check now'}</button>}
-        help="Read from Groq's response headers. They show requests per day and tokens per minute only; Groq does not send the daily token count, it appears only in a cut-off message. Cleared when the server restarts.">
-        {msg && <p className="ink-2 mb-2 text-xs" role="status">{msg}</p>}
-        {!live || !Object.keys(live.models || {}).length ? <Empty>Nothing since the last restart. Press Check now.</Empty> : (
-          <SimpleTable head={['Model', 'Requests left today', 'Tokens left this minute', 'Seen']} rows={Object.entries(live.models).map(([k, v]: any) => [k, `${fmtInt(v.rpd_remaining)} of ${fmtInt(v.rpd_limit)}`, `${fmtInt(v.tpm_remaining)} of ${fmtInt(v.tpm_limit)}`, `${mins(v.age_s)} ago`])} />
-        )}
-      </Card>
-      <Card title="Recent cut-offs" help="Used and Limit are Groq's own daily numbers, taken from its error message. Retry is how long Groq said to wait.">
-        <SimpleTable empty="No cut-offs in the last 24 hours." head={['When', 'Model', 'Used', 'Limit', 'Retry in', 'What the visitor got']}
-          rows={g.recent_cutoffs.map((c: any) => [when(c.t), c.model ?? '—', c.used == null ? '—' : fmtInt(c.used), c.limit == null ? '—' : fmtInt(c.limit), mins(c.retry_s), <Pill key="o" tone={c.outcome === 'degraded' ? 'bad' : 'warn'}>{c.outcome}</Pill>])} />
-      </Card>
-      <p className="ink-2 text-xs">{g.note}</p>
-    </div>
   );
 }
 

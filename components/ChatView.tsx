@@ -155,6 +155,9 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
     setWaking(false);
     const t0 = performance.now();
     let first = 0;
+    let hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';      // did the visitor look away while waiting? (Insights: a sign the wait felt long)
+    const onVis = () => { if (document.visibilityState === 'hidden') hidden = true; };
+    document.addEventListener('visibilitychange', onVis);
     let done: { cached: boolean; degraded?: boolean } | null = null;
     track('chat_sent', { via, chars: q.length, turn: history.filter((m) => m.role === 'user').length + 1 });
     const wake = setTimeout(() => setWaking(true), 6500);
@@ -184,7 +187,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
           throw err;
         }
       }
-      track('chat_rendered', { first_ms: Math.round(first), total_ms: Math.round(performance.now() - t0) });
+      track('chat_rendered', { first_ms: Math.round(first), total_ms: Math.round(performance.now() - t0), hid: hidden ? 1 : 0 });
       if (first > 0 && done) {
         const topic = topicOf(q);
         const wasFirst = ux().answers === 0;
@@ -195,7 +198,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
         if (id) { hintShown(id); setHint({ msgId: aId, id }); }
       }
     } catch (e: any) {
-      if (e?.name === 'AbortError') { setAnnounce('Stopped'); patch((x) => ({ ...x, streaming: false, stopped: true, ...(x.content ? {} : { error: true, content: 'Stopped before an answer arrived.' }) })); }
+      if (e?.name === 'AbortError') { track('chat_stopped', { after_ms: Math.round(performance.now() - t0), got: first ? 1 : 0 }); setAnnounce('Stopped'); patch((x) => ({ ...x, streaming: false, stopped: true, ...(x.content ? {} : { error: true, content: 'Stopped before an answer arrived.' }) })); }
       else {
         setAnnounce('The assistant could not answer');
         track('chat_error_ui', { message: String(e?.message ?? e).slice(0, 120), after_ms: Math.round(performance.now() - t0) });
@@ -204,6 +207,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
           : 'I couldn’t reach the assistant just now. Check your connection and try again.') }));
       }
     } finally {
+      document.removeEventListener('visibilitychange', onVis);
       clearTimeout(wake);
       setBusy(false);
       setWaking(false);

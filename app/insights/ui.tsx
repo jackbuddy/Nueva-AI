@@ -1,18 +1,18 @@
 'use client';
 
 /** Small hand-rolled UI + SVG/CSS chart primitives for the Insights dashboard. No chart library: every chart has a text alternative and a data table. */
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 // Muted categorical hues, derived from the brand navy and the accent hues already used on Calendar / Resources.
 export const PAL = ['#1b4177', '#3d8f86', '#c08a2b', '#b5607a', '#7a68b0', '#4673b3', '#8a9a5b', '#9aa7bd'];
 export const colorFor = (i: number) => PAL[i % PAL.length];
-const CAT: Record<string, string> = { 'unknown (older event)': '#c5cfdd', 'Left without doing anything': '#c5cfdd' };
+const CAT: Record<string, string> = { 'unknown (older event)': '#c5cfdd', 'Left without doing anything': '#c5cfdd', 'Fallback answer (no model)': '#d9536f' };
 export const catColor = (name: string, i: number) => CAT[name] ?? colorFor(i);
 
 export const fmtInt = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString());
 export const fmtMs = (v: number | null | undefined) => (v == null ? '—' : v >= 10_000 ? `${(v / 1000).toFixed(0)}s` : v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`);
 export const fmtPct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
-export const fmtTok = (v: number | null | undefined) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(v >= 100_000 ? 0 : 1)}k` : String(Math.round(v)));
+export const fmtTok = (v: number | null | undefined) => (v == null ? '—' : v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `${(v / 1000).toFixed(v >= 100_000 ? 0 : 1)}k` : String(Math.round(v)));
 export const pac = (iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) =>
   iso ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', ...opts }).format(new Date(iso)) : '—';
 export const ago = (iso: string | null | undefined) => {
@@ -308,4 +308,121 @@ export function SimpleTable({ head, rows, empty = 'No data in this range.', capt
       </table>
     </div>
   );
+}
+
+export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
+const DOT: Record<Tone, string> = { good: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-rose-500', info: 'bg-brand-500', neutral: 'bg-slate-300' };
+export function Dot({ tone, label }: { tone: Tone; label?: string }) {
+  return <span aria-hidden={!label} aria-label={label} role={label ? 'img' : undefined} className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} />;
+}
+
+/** Second-level navigation inside a tab (pills). Keyboard: arrow keys move between them. */
+export function SubNav<T extends string>({ items, value, onChange, label }: { items: readonly { id: T; label: string; badge?: React.ReactNode }[]; value: T; onChange: (v: T) => void; label: string }) {
+  const onKey = (e: React.KeyboardEvent) => {
+    const i = items.findIndex((x) => x.id === value);
+    const n = e.key === 'ArrowRight' ? (i + 1) % items.length : e.key === 'ArrowLeft' ? (i + items.length - 1) % items.length : -1;
+    if (n < 0) return;
+    e.preventDefault(); onChange(items[n].id);
+  };
+  return (
+    <div role="group" aria-label={label} onKeyDown={onKey} className="no-scrollbar mb-4 flex gap-1 overflow-x-auto">
+      {items.map((x) => (
+        <button key={x.id} type="button" aria-pressed={value === x.id} onClick={() => onChange(x.id)}
+          className={`tap-box shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${value === x.id ? 'border-brand-900 bg-brand-50 text-brand-900' : 'ink-2 border-[var(--line)] hover:bg-[var(--surface-2)]'}`}>
+          {x.label}{x.badge != null && <span className="ml-1.5">{x.badge}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A small heading that groups cards inside a tab. */
+export function Group({ title, sub, children, right }: { title: string; sub?: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2 pt-1">
+        <div><h2 className="text-base font-bold">{title}</h2>{sub && <p className="ink-2 text-xs">{sub}</p>}</div>
+        {right}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export interface LineSeries { name: string; values: (number | null)[]; color?: string; dashed?: boolean }
+
+/** Multi-line trend chart (SVG). Gaps (null) break the line. Hover or arrow keys read every series at one bucket; a table is the text alternative. */
+export function Lines({ series, labels, title, fmt = fmtInt, height = 120, max: maxIn }: { series: LineSeries[]; labels: string[]; title: string; fmt?: (v: number | null | undefined) => string; height?: number; max?: number }) {
+  const n = labels.length;
+  const cur = useCursor(n);
+  const vals = series.flatMap((s) => s.values.filter((v): v is number => v != null));
+  if (!n || !vals.length) return <Empty />;
+  const max = maxIn ?? Math.max(1, ...vals) * 1.08;
+  const W = 100, H = 40;
+  const x = (i: number) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
+  const y = (v: number) => H - (v / max) * (H - 2) - 1;
+  const paths = series.map((s) => {
+    let d = '', pen = false;
+    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(2)},${y(v).toFixed(2)} `; pen = true; });
+    return d;
+  });
+  const step = Math.max(1, Math.ceil(n / 8));
+  const readout = (i: number) => `${labels[i]}: ${series.map((s) => `${s.name} ${fmt(s.values[i])}`).join(' · ')}`;
+  return (
+    <div>
+      <p className="ink-2 mb-1 min-h-4 text-xs" aria-live="polite">{cur.i != null ? readout(cur.i) : 'Hover or use the arrow keys to read a point.'}</p>
+      <div tabIndex={0} role="group" aria-label={`${title}. ${labels.map((_, i) => readout(i)).join('; ')}`} onKeyDown={cur.onKeyDown} onBlur={() => cur.setI(null)} onMouseLeave={() => cur.setI(null)}
+        className="relative rounded-lg outline-offset-4" style={{ height }}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
+          {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="var(--line)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" />)}
+          {cur.i != null && <line x1={x(cur.i)} x2={x(cur.i)} y1="0" y2={H} stroke="#9aa7bd" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+          {paths.map((d, k) => <path key={k} d={d} fill="none" stroke={series[k].color ?? colorFor(k)} strokeWidth="2" strokeDasharray={series[k].dashed ? '4 3' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />)}
+        </svg>
+        <div className="absolute inset-0 flex">{labels.map((_, i) => <div key={i} className="h-full flex-1" onMouseEnter={() => cur.setI(i)} />)}</div>
+      </div>
+      <div className="mt-1 flex" aria-hidden>{labels.map((l, k) => <span key={k} className="ink-2 min-w-0 flex-1 whitespace-nowrap text-center text-[9px] leading-none">{k % step === 0 ? l : ''}</span>)}</div>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">{series.map((s, k) => <li key={s.name} className="flex items-center gap-1"><span aria-hidden className="inline-block h-0.5 w-3 rounded" style={{ background: s.color ?? colorFor(k) }} />{s.name}</li>)}</ul>
+      <DataTable head={['Bucket', ...series.map((s) => s.name)]} rows={labels.map((l, i) => [l, ...series.map((s) => (s.values[i] == null ? null : fmt(s.values[i])))])} />
+    </div>
+  );
+}
+
+/** Horizontal distribution bar: one segment per bucket, every count in the legend. */
+export function Distribution({ buckets, counts, title, colors }: { buckets: string[]; counts: number[]; title: string; colors?: string[] }) {
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (!total) return <Empty />;
+  const ramp = colors ?? ['#3d8f86', '#6fa89a', '#c0b45a', '#c08a2b', '#c4703f', '#b5607a'];
+  return (
+    <div>
+      <div className="flex h-4 overflow-hidden rounded-full" role="img" aria-label={`${title}: ${buckets.map((b, i) => `${b} ${counts[i]}`).join(', ')}`}>
+        {counts.map((c, i) => c ? <div key={i} title={`${buckets[i]}: ${c} (${Math.round((c / total) * 100)}%)`} style={{ flex: c, background: ramp[i % ramp.length] }} /> : null)}
+      </div>
+      <ul className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1 text-xs sm:grid-cols-6">
+        {buckets.map((b, i) => <li key={b} className="flex items-center gap-1"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: ramp[i % ramp.length] }} /><span className="ink-2">{b}</span><b className="ml-auto tabular-nums">{Math.round((counts[i] / total) * 100)}%</b></li>)}
+      </ul>
+    </div>
+  );
+}
+
+// ---- a tiny cache for the dashboard's side requests: a tab that was opened before shows its last data at once and refreshes quietly
+const _cache = new Map<string, { t: number; data: any }>(); // eslint-disable-line @typescript-eslint/no-explicit-any
+const _inflight = new Map<string, Promise<any>>(); // eslint-disable-line @typescript-eslint/no-explicit-any
+export function clearApiCache() { _cache.clear(); }
+
+export function useApi<T = any>(api: (p: string, init?: RequestInit) => Promise<any>, path: string | null, maxAgeMs = 30_000) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [state, setState] = useState<{ data: T | null; err: string; loading: boolean }>(() => ({ data: path ? (_cache.get(path)?.data ?? null) : null, err: '', loading: false }));
+  const run = useCallback(async (force = false) => {
+    if (!path) return;
+    const hit = _cache.get(path);
+    setState({ data: hit?.data ?? null, err: '', loading: !hit || force || Date.now() - hit.t > maxAgeMs });
+    if (hit && !force && Date.now() - hit.t <= maxAgeMs) return;
+    const url = force ? `${path}${path.includes('?') ? '&' : '?'}refresh=1` : path;
+    let p = _inflight.get(url);
+    if (!p) { p = api(url); _inflight.set(url, p); }
+    try { const data = await p; _cache.set(path, { t: Date.now(), data }); setState({ data, err: '', loading: false }); }
+    catch (e: any) { setState((s) => ({ ...s, err: e?.message || 'Could not load.', loading: false })); } // eslint-disable-line @typescript-eslint/no-explicit-any
+    finally { _inflight.delete(url); }
+  }, [api, path, maxAgeMs]);
+  useEffect(() => { run(false); }, [run]);
+  return { ...state, reload: run };
 }

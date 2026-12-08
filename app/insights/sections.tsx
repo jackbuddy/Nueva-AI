@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Flagged } from './flagged';
-import { Bars, Card, catColor, DataTable, Delta, Empty, fmtInt, fmtMs, fmtPct, fmtTok, HBars, Heat, Help, Kpi, Meter, Notice, pac, Pie, Pill, SimpleTable, Stacked, ago, PAL } from './ui';
+import { Bars, Card, DataTable, Delta, Distribution, Dot, Empty, fmtInt, fmtMs, fmtPct, HBars, Heat, Kpi, Lines, Notice, pac, Pie, Pill, SimpleTable, Stacked, ago, PAL, type Tone } from './ui';
 
 // The payload is built by insights.py; it is typed loosely here on purpose (the server owns the shape, empty states handle gaps).
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -17,35 +17,84 @@ const seriesOf = (m: M, k: string): number[] => m.series.map((s: any) => s[k] ??
 const barData = (m: M, k: string, noun: string) => m.series.map((s: any) => ({ label: s.label, value: s[k] ?? 0, tip: `${s.label}: ${s[k] ?? 0} ${noun}` }));
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HOURS = Array.from({ length: 24 }, (_, h) => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`));
-const MODEL_ORDER = undefined;
 
-// ------------------------------------------------------------------ Overview
-export function Overview({ m, aud, days, setAud }: Ctx) {
-  const c = m.kpis.cur, p = m.kpis.prev;
+// ------------------------------------------------------------------ Users → Overview
+export function UsersOverview({ m, aud, days, setAud }: Ctx) {
+  const c = m.kpis.cur, p = m.kpis.prev, a = m.adoption, r = m.retention;
   const small = m.meta.selector === 'users' && c.active < 10;
   const hidden = m.audiences.window;
   const hid = (['internal', 'test', 'bot'] as const).filter((k) => hidden[k]?.ids).map((k) => `${hidden[k].ids} ${k}`).join(', ');
+  const labels = m.series.map((s: any) => s.label);
   return (
     <div className="space-y-4">
-      {aud === 'users' && hid && <Notice>Showing real users only. Hidden in this range: {hid} browsers.<button className="font-semibold underline" onClick={() => setAud('all')}>Show everything</button></Notice>}
+      {aud === 'users' && hid && <Notice>Showing real users only. Hidden in this range: {hid} browsers. <button className="font-semibold underline" onClick={() => setAud('all')}>Show everything</button></Notice>}
       {small && <Notice tone="warn">Very small numbers ({c.active} active in this range): treat percentages and trends as anecdotes, not signals.</Notice>}
-      {m.no_interaction.browsers > 0 && <p className="ink-2 text-xs">{m.no_interaction.browsers} of {m.no_interaction.of} browsers in this range only loaded a page and did nothing (counted as visitors, not as active users; not assumed to be bots).</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Active users" value={fmtInt(c.active)} help="Browsers that did something (asked, tapped a tab, opened a link), not just loaded the page. One browser = one person, roughly: nobody logs in." delta={<Delta cur={c.active} prev={p?.active} label={prevLabel(m)} />} sub={`${fmtInt(c.visitors)} visitors incl. page-loads only`} spark={seriesOf(m, 'active')} sparkLabel="Active users per bucket" />
-        <Kpi label="New / returning" value={`${fmtInt(c.new)} / ${fmtInt(c.returning)}` } help="New = this browser's first-ever event is inside the range (checked against the whole history, not just this range). Returning = seen before the range started." delta={<Delta cur={c.new} prev={p?.new} label={prevLabel(m)} />} spark={seriesOf(m, 'new')} sparkLabel="New visitors per bucket" />
+        <Kpi label="New / returning" value={`${fmtInt(c.new)} / ${fmtInt(c.returning)}`} help="New = this browser's first-ever event is inside the range (checked against the whole history). Returning = seen before the range started." delta={<Delta cur={c.returning} prev={p?.returning} label={prevLabel(m)} />} sub="delta is returning users" spark={seriesOf(m, 'returning')} sparkLabel="Returning visitors per bucket" />
+        <Kpi label="Daily / weekly / monthly" value={`${fmtInt(a.dau_today)} / ${fmtInt(a.wau)} / ${fmtInt(a.mau)}`} help={`Visitors today, in the last 7 days and in the last 30 days (${a.basis}). Always anchored to today, whatever range is selected.`} sub={`7-day daily average ${a.dau_avg_7 ?? '—'} · stickiness ${fmtPct(a.stickiness_wau)}`} small />
+        <Kpi label="Came back within 7 days" value={fmtPct(r.ret7.rate)} help="Of browsers old enough to have had the chance, the share seen again on another day within their first week (Pacific calendar days)." sub={`${r.ret7.hit} of ${r.ret7.n} · next day ${fmtPct(r.d1.rate)}`} />
         <Kpi label="Questions answered" value={fmtInt(c.chats)} delta={<Delta cur={c.chats} prev={p?.chats} label={prevLabel(m)} />} sub={`${fmtInt(c.askers)} people asked`} spark={seriesOf(m, 'chats')} sparkLabel="Questions per bucket" />
-        <Kpi label="Answered well" value={fmtPct(c.well_rate)} help="Share of answers that were not degraded (model unavailable), had something behind them (sources) and did not say the information was not found. It is an automatic proxy, not a judgment of correctness: see Helpful for what people said." delta={<Delta cur={c.well_rate} prev={p?.well_rate} rate label={prevLabel(m)} />} sub={`${c.well} of ${c.chats}`} />
-        <Kpi label="Helpful (thumbs)" value={fmtPct(c.helpful)} help="Thumbs-up divided by all thumbs. Few people vote, so check the counts." delta={<Delta cur={c.helpful} prev={p?.helpful} rate label={prevLabel(m)} />} sub={`${c.up} up · ${c.down} down`} />
-        <Kpi label="Answer time (median)" value={fmtMs(c.p50_total)} help="Server time from question to full answer, including instant cached replies. Excludes the network. 'Seen in browser' below is what people experienced." delta={<Delta cur={c.p50_total} prev={p?.p50_total} better="down" label={prevLabel(m)} />} sub={`p95 ${fmtMs(c.p95_total)}`} spark={m.series.map((s: any) => s.p50)} sparkLabel="Median answer time per bucket" />
-        <Kpi label="Seen in browser (median)" value={fmtMs(c.p50_seen)} help="Measured in the visitor's browser by the chat_rendered event: time until the full answer finished rendering, over the real network." sub={`first words ${fmtMs(c.p50_first_seen)} · p95 ${fmtMs(c.p95_seen)}`} delta={<Delta cur={c.p50_seen} prev={p?.p50_seen} better="down" label={prevLabel(m)} />} />
-        <Kpi label="Degraded answers" value={fmtPct(c.chats ? c.degraded / c.chats : null)} help="Answers where the AI was unavailable and a facts-and-links reply was shown instead." sub={`${c.degraded} of ${c.chats}`} delta={<Delta cur={p ? c.degraded : null} prev={p?.degraded} better="down" label={prevLabel(m)} />} />
+        <Kpi label="Questions per person" value={c.q_per_asker ?? '—'} help="Answers divided by the browsers that got at least one." sub={`${fmtPct(c.followup_rate)} of sessions asked a follow-up`} small />
+        <Kpi label="Sessions per user" value={a.sessions_per_user ?? '—'} help="Distinct sessions (30 minutes of inactivity starts a new one) per browser active in the range, over its whole history." sub={`median ${a.days_to_return_median ?? '—'} days to return (n=${a.days_to_return_n})`} small />
+        <Kpi label="Only loaded the page" value={fmtPct(m.no_interaction.of ? m.no_interaction.browsers / m.no_interaction.of : null)} help="Browsers in the range that loaded a page and did nothing else. Counted as visitors, not as active users; not assumed to be bots." sub={`${m.no_interaction.browsers} of ${m.no_interaction.of} browsers`} small />
       </div>
-      <Card title={`Questions per ${m.meta.granularity}`} help="Questions the assistant answered (server-recorded), bucketed in Pacific time.">
-        <Bars data={barData(m, 'chats', 'questions')} title="Questions answered" tableHead={['Bucket', 'Questions']} />
+      <Card title={`Active users per ${m.meta.granularity}`} help="Visitors = any event; active = did something; asked = sent at least one question.">
+        <Lines title="Visitors, active users and askers" labels={labels} series={[{ name: 'Visitors', values: seriesOf(m, 'visitors'), color: '#9aa7bd' }, { name: 'Active', values: seriesOf(m, 'active'), color: PAL[0] }, { name: 'Asked a question', values: seriesOf(m, 'askers'), color: PAL[1] }]} />
       </Card>
-      <Card title={`Active users per ${m.meta.granularity}`}>
-        <Bars data={barData(m, 'active', 'active users')} color={PAL[1]} title="Active users" tableHead={['Bucket', 'Active users']} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title={`New vs returning per ${m.meta.granularity}`} help="New = the browser's first-ever event falls in that bucket. Returning = it had been seen before.">
+          <Stacked title="New and returning visitors" data={m.series.map((s: any) => ({ label: s.label, parts: { New: s.new, Returning: s.returning } }))} order={['New', 'Returning']} height={110} />
+        </Card>
+        <Card title={`Questions per ${m.meta.granularity}`} help="Questions the assistant answered (server-recorded), bucketed in Pacific time.">
+          <Bars data={barData(m, 'chats', 'questions')} title="Questions answered" tableHead={['Bucket', 'Questions']} height={110} />
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Questions → Activity
+export function Activity({ m }: Ctx) {
+  const c = m.kpis.cur, p = m.kpis.prev, L = m.latency;
+  const labels = m.series.map((s: any) => s.label);
+  const visSince = m.notes.find((n: any) => n.metric.startsWith('Tab visibility'))?.since;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Questions answered" value={fmtInt(c.chats)} delta={<Delta cur={c.chats} prev={p?.chats} label={prevLabel(m)} />} sub={`${fmtInt(c.sent)} sent from browsers · ${fmtInt(c.cached)} from saved answers`} spark={seriesOf(m, 'chats')} sparkLabel="Questions per bucket" />
+        <Kpi label="Delivered on screen" value={fmtPct(c.delivery_rate)} help="Questions sent from a browser that finished rendering an answer there (chat_rendered ÷ chat_sent). The rest errored, were stopped, or the page closed first." delta={<Delta cur={c.delivery_rate} prev={p?.delivery_rate} rate label={prevLabel(m)} />} sub={`${fmtInt(c.rendered)} of ${fmtInt(c.sent)} · ${fmtInt(c.stopped)} stopped`} />
+        <Kpi label="Errors on screen" value={fmtPct(c.error_rate, 1)} help="Questions that ended in an error message in the browser (could not reach the server, timed out, or the model was busy and the quiet retry also failed)." delta={<Delta cur={c.error_rate} prev={p?.error_rate} rate better="down" label={prevLabel(m)} />} sub={`${fmtInt(c.errors_ui)} errors · ${fmtInt(c.auto_retry)} quiet retries`} />
+        <Kpi label="Fallback answers" value={fmtPct(c.chats ? c.degraded / c.chats : null, 1)} help="No model was available, so a facts-and-links reply was shown." delta={<Delta cur={p ? c.degraded : null} prev={p?.degraded} better="down" label={prevLabel(m)} />} sub={`${fmtInt(c.degraded)} of ${fmtInt(c.chats)}`} />
+        <Kpi label="On screen, median" value={fmtMs(c.p50_seen)} help="In the visitor's browser: from pressing send until the full answer finished showing, over the real network." delta={<Delta cur={c.p50_seen} prev={p?.p50_seen} better="down" label={prevLabel(m)} />} sub={`p95 ${fmtMs(c.p95_seen)} · first words ${fmtMs(c.p50_first_seen)}`} />
+        <Kpi label="Server time, median" value={fmtMs(c.p50_total)} help="Server time from question to full answer, including instant saved answers. Model-written answers only: see the distribution below." delta={<Delta cur={c.p50_total} prev={p?.p50_total} better="down" label={prevLabel(m)} />} sub={`p95 ${fmtMs(c.p95_total)} · model answers ${fmtMs(c.p50_llm_total)}`} />
+        <Kpi label="Follow-ups" value={fmtPct(c.followup_rate)} help="Sessions with an answer that went on to a second question." sub={`${c.q_per_asker ?? '—'} questions per person`} small />
+        <Kpi label="Tab hidden while waiting" value={c.vis_n ? fmtPct(c.hidden_rate) : '—'} help="Answers that finished while the visitor had switched to another tab or app at some point during the wait: a sign the wait felt long. Collected from this version on." sub={c.vis_n ? `${fmtInt(c.hidden_n)} of ${fmtInt(c.vis_n)} answers` : visSince ? `since ${pac(visSince)}` : 'collected from this version on'} small />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title={`Questions, errors and fallbacks per ${m.meta.granularity}`}>
+          <Lines title="Questions, errors and fallback answers" labels={labels} series={[{ name: 'Questions', values: seriesOf(m, 'chats'), color: PAL[0] }, { name: 'Errors on screen', values: seriesOf(m, 'errors'), color: '#b5607a' }, { name: 'Fallback answers', values: seriesOf(m, 'degraded'), color: '#c08a2b', dashed: true }]} />
+        </Card>
+        <Card title={`Response time per ${m.meta.granularity}`} help="Medians and 95th percentiles. On screen = the visitor's browser; model answers = server time for answers a model wrote (saved answers excluded).">
+          <Lines title="Response time" labels={labels} fmt={fmtMs} series={[{ name: 'On screen p50', values: m.series.map((s: any) => s.seen_p50), color: PAL[0] }, { name: 'Model answers p50', values: m.series.map((s: any) => s.llm_p50), color: PAL[1] }, { name: 'Model answers p95', values: m.series.map((s: any) => s.llm_p95), color: PAL[1], dashed: true }]} />
+        </Card>
+      </div>
+      <Card title="How long answers take" help="Share of answers in each time band. Shorter is better; the right-hand colours are the waits people notice.">
+        <div className="space-y-4">
+          {([['On screen (browser)', L.browser], ['First words on screen', L.first_words], ['Model-written answers (server)', L.server_model], ['All answers incl. saved (server)', L.server_all]] as const).map(([t, counts]) => (
+            <div key={t}><p className="mb-1 text-xs font-semibold">{t} <span className="ink-2 font-normal">n={fmtInt((counts as number[]).reduce((x, y) => x + y, 0))}</span></p><Distribution buckets={L.buckets} counts={counts as number[]} title={t} /></div>
+          ))}
+        </div>
       </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Server time by how the answer was made" help="cache = a saved answer; canned = greeting and similar; structured = exact lunch or calendar records; llm = a model wrote it; degraded = the fallback.">
+          <SimpleTable head={['Route', 'Answers', 'p50', 'p95']} rows={L.by_route.map((r: any) => [r.route, fmtInt(r.n), fmtMs(r.p50), fmtMs(r.p95)])} />
+        </Card>
+        <Card title="From question to answer on screen" help="Browser events: chat_sent, then either chat_rendered (answer shown), chat_error_ui (error shown) or chat_stopped (the visitor pressed stop). Server answers include saved and instant replies.">
+          <HBars rows={[{ label: 'Sent from a browser', value: c.sent }, { label: 'Answered by the server', value: c.chats }, { label: 'Shown on screen', value: c.rendered }, { label: 'Error shown', value: c.errors_ui }, { label: 'Stopped by the visitor', value: c.stopped }]} max={Math.max(1, c.sent, c.chats)} color={PAL[5]} />
+          <p className="ink-2 mt-2 text-xs">Votes on {fmtPct(c.vote_rate)} of answers · sources opened {fmtInt(c.sources_opened)}× · answers copied {fmtInt(c.copied)}×</p>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -131,9 +180,6 @@ export function Adoption({ m }: Ctx) {
         <Kpi label="Visitors, last 30 days" value={fmtInt(a.mau)} sub="monthly (MAU)" />
         <Kpi label="Stickiness" value={fmtPct(a.stickiness_wau)} help="Average daily visitors divided by weekly visitors (DAU/WAU): of the people who show up in a week, how many are there on a typical day. Monthly version: DAU/MAU." sub={`DAU/MAU ${fmtPct(a.stickiness_mau)}`} />
       </div>
-      <Card title={`New vs returning per ${m.meta.granularity}`} help="New = the browser's first-ever event falls in that bucket. Returning = it had been seen before.">
-        <Stacked title="New and returning visitors" data={m.series.map((s: any) => ({ label: s.label, parts: { New: s.new, Returning: s.returning } }))} order={['New', 'Returning']} />
-      </Card>
       <Card title="Activation funnel" help="Browsers seen in the selected range, step by step: loaded the app, did something, asked a question, got an answer, asked at least two questions, and were seen on a second calendar day (any time in history).">
         {f[0]?.n ? (
           <ol className="space-y-2">
@@ -316,63 +362,84 @@ export function Quality({ m, api, days, aud }: Ctx) {
   );
 }
 
-// ------------------------------------------------------------------ System & models
-export function System({ m }: Ctx) {
-  const s = m.system, t = s.tokens;
+// ------------------------------------------------------------------ System
+function statusOf(v: number | null | undefined, warn: number, bad: number): Tone {
+  if (v == null) return 'neutral';
+  return v >= bad ? 'bad' : v >= warn ? 'warn' : 'good';
+}
+
+export function System({ m, go }: Ctx) {
+  const s = m.system, c = m.kpis.cur;
   const since = m.notes.find((n: any) => n.metric.startsWith('Answering model'))?.since;
+  const labels = m.series.map((x: any) => x.label);
+  const errTotal: number = s.errors_by_bucket.reduce((a: number, b: any) => a + (Object.values(b.kinds) as number[]).reduce((x, y) => x + y, 0), 0);
+  const depTotal = s.dependency_errors.by_bucket.reduce((a: number, b: any) => a + b.n, 0);
+  const lcp = s.vitals.length ? Math.max(...s.vitals.map((v: any) => v.lcp_p75 ?? 0)) : null;
+  const restarts = s.boot_count ?? s.boots.length;
+  const checks: { label: string; tone: Tone; value: string; help: string }[] = [
+    { label: 'Answers on screen', tone: statusOf(c.p50_seen, 4000, 8000), value: fmtMs(c.p50_seen), help: 'median, browser; amber over 4s, red over 8s' },
+    { label: 'Model answers p95', tone: statusOf(c.p95_total, 10000, 20000), value: fmtMs(c.p95_total), help: 'server; amber over 10s, red over 20s' },
+    { label: 'Errors on screen', tone: statusOf(c.error_rate, 0.02, 0.08), value: fmtPct(c.error_rate, 1), help: 'share of questions; amber over 2%, red over 8%' },
+    { label: 'Fallback answers', tone: statusOf(c.chats ? c.degraded / c.chats : null, 0.05, 0.15), value: fmtPct(c.chats ? c.degraded / c.chats : null, 1), help: 'share of answers; amber over 5%, red over 15%' },
+    { label: 'Dependency errors', tone: depTotal ? (depTotal > 10 ? 'bad' : 'warn') : 'good', value: fmtInt(depTotal), help: 'embedding, search, calendar or link lookups that failed' },
+    { label: 'Peak memory', tone: statusOf(s.memory.max_mb, 400, 480), value: s.memory.max_mb != null ? `${Math.round(s.memory.max_mb)} MB` : '—', help: 'of 512 MB on the free plan; amber over 400, red over 480' },
+    { label: 'Page load (LCP p75)', tone: statusOf(lcp, 2500, 4000), value: fmtMs(lcp), help: 'slowest device group; good under 2.5s' },
+    { label: 'Server restarts', tone: restarts > 30 ? 'warn' : 'good', value: fmtInt(restarts), help: 'in range; the free plan sleeps when idle, so each wake is a restart (and a warm-up)' },
+  ];
   return (
     <div className="space-y-4">
       {s.model_known === 0 && <Notice>Model, route-level and attempt data start with the first request after this version was deployed ({since ? pac(since) : 'not collected yet'}). Older events show as “unknown (older event)”. Nothing is back-filled.</Notice>}
-      <Card title="Groq free-tier quota (all audiences)" help={t.note}>
-        {t.models.length ? (
-          <div className="space-y-4">{t.models.map((x: any) => (
-            <div key={x.model}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><b className="wrap-any">{x.model}</b><span className="tabular-nums">{fmtTok(x.today_used)} / {fmtTok(x.cap)} today (UTC){x.today_est ? ` · ${fmtTok(x.today_est)} estimated` : ''}</span></div>
-              <div className="my-1"><Meter value={x.today_used} max={x.cap} label={`${x.model} tokens today`} /></div>
-              <p className="ink-2 text-xs">{x.today_requests} requests · projected end of day {fmtTok(x.projected_today)} {x.projected_exhausted ? <Pill tone="bad">would exhaust the daily cap</Pill> : <Pill tone="good">within cap</Pill>} · peak minute {fmtTok(x.peak_minute)} / {fmtTok(x.tpm_cap)} per-minute cap</p>
-              {x.days.length > 1 && <div className="mt-2"><Bars data={x.days.map((d: any) => ({ label: d.day.slice(5), value: d.tokens, tip: `${d.day}: ${fmtTok(d.tokens)} tokens, ${d.requests} requests` }))} title={`${x.model} tokens per day`} color={PAL[2]} height={70} unit=" tokens" /></div>}
-            </div>))}</div>
-        ) : <Empty>Token usage not collected yet (it starts with the first answered request after this version is deployed).</Empty>}
+      <Card title="Health at a glance" help="Each check uses the selected range. Dots: green fine, amber worth watching, red needs attention, grey no data.">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {checks.map((k) => (
+            <li key={k.label} className="surface-2 rounded-xl px-3 py-2" title={k.help}>
+              <p className="ink-2 flex items-center gap-1.5 text-xs"><Dot tone={k.tone} />{k.label}</p>
+              <p className="text-lg font-bold tabular-nums">{k.value}</p>
+              <p className="ink-2 text-[11px] leading-tight">{k.help}</p>
+            </li>
+          ))}
+        </ul>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={`Which model answered, per ${m.meta.granularity}`}><Stacked title="Model that served each answer" data={s.served_by_bucket.map((b: any) => ({ label: b.label, parts: b.models }))} order={MODEL_ORDER} /></Card>
-        <Card title="Which model answered, by hour of day (Pacific)"><Stacked title="Model by hour" data={s.served_by_hour.map((b: any) => ({ label: HOURS[b.h], parts: b.models }))} /></Card>
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Fallback rate" value={fmtPct(s.fallback.rate)} sub={`${s.fallback.fallbacks} of ${s.fallback.llm_requests} model requests`} help="A request is a fallback when a model other than the first choice wrote the answer. Reasons below." />
-        <Kpi label="Cache hit rate" value={fmtPct(s.cache.hit_rate)} sub={`L1 ${s.cache.l1} · L2 ${s.cache.l2}${s.cache.unknown_layer ? ` · layer unknown ${s.cache.unknown_layer}` : ''}`} help="Answers served without calling the model, by layer: L1 memory, L2 Supabase." />
-        <Kpi label="Cold vs warm (median)" value={`${fmtMs(s.cold.cold_p50)} / ${fmtMs(s.cold.warm_p50)}`} sub={`${s.cold.cold_n} cold · ${s.cold.warm_n} warm`} help="Cold = the first chat request after the server booted (Render free sleeps when idle). Needs requests recorded after this version shipped." small />
-        <Kpi label="Concurrency / memory" value={`${s.inflight.max ?? '—'} / ${s.memory.max_mb != null ? Math.round(s.memory.max_mb) : '—'}${s.memory.max_mb ? ' MB' : ''}`} sub={`median in-flight ${s.inflight.p50 ?? '—'}`} help="Peak simultaneous chat requests and peak process memory (512 MB limit on the free plan)." small />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Fallback reasons">{Object.keys(s.fallback.reasons).length ? <HBars rows={Object.entries(s.fallback.reasons).map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v as number }))} color={PAL[3]} /> : <Empty>No fallbacks recorded in this range.</Empty>}</Card>
-        <Card title={`Errors per ${m.meta.granularity} (429 / overload / timeout)`} help="Each failed LLM attempt, by kind. Older events only recorded 'degraded' with the HTTP status.">
-          <Stacked title="LLM attempt errors" data={s.errors_by_bucket.map((b: any) => ({ label: b.label, parts: b.kinds }))} height={100} />
-          {s.old_rate_limit_degraded > 0 && <p className="ink-2 mt-1 text-xs">{s.old_rate_limit_degraded} degraded answers from older events were rate limits (429).</p>}
+        <Card title={`Server latency per ${m.meta.granularity}`} help="Model-written answers only (saved answers excluded): median and 95th percentile of question to full answer, and the median time to the first token.">
+          <Lines title="Server latency" labels={labels} fmt={fmtMs} series={[{ name: 'p50', values: m.series.map((x: any) => x.llm_p50), color: PAL[0] }, { name: 'p95', values: m.series.map((x: any) => x.llm_p95), color: PAL[0], dashed: true }, { name: 'first token p50', values: m.series.map((x: any) => x.ttft_p50), color: PAL[1] }]} />
+        </Card>
+        <Card title={`Model call errors per ${m.meta.granularity} (${fmtInt(errTotal)})`} help="Each failed model attempt, by kind (429 = rate limit). Most are absorbed by a fallback; see Models → Fallbacks.">
+          <Stacked title="LLM attempt errors" data={s.errors_by_bucket.map((b: any) => ({ label: b.label, parts: b.kinds }))} height={110} />
+          {s.old_rate_limit_degraded > 0 && <p className="ink-2 mt-1 text-xs">{s.old_rate_limit_degraded} fallback answers from older events were rate limits (429).</p>}
+        </Card>
+        <Card title={`Peak memory per ${m.meta.granularity}`} help="Highest process memory reported with an answer. The free plan restarts the server at 512 MB.">
+          <Lines title="Peak memory (MB)" labels={labels} fmt={(v) => (v == null ? '—' : `${Math.round(v)} MB`)} max={512} series={[{ name: 'peak MB', values: s.memory.by_bucket.map((x: any) => x.mb ?? null), color: PAL[4] }]} />
+        </Card>
+        <Card title={`Dependency errors per ${m.meta.granularity}`} help="Embedding, vector search, calendar or link lookups that failed during a question (all audiences). The answer still went out using whatever else worked.">
+          <Bars title="Dependency errors" data={s.dependency_errors.by_bucket.map((x: any) => ({ label: x.label, value: x.n }))} color={PAL[3]} height={90} />
+          {Object.keys(s.dependency_errors.by_dep).length > 0 && <div className="mt-2"><HBars rows={Object.entries(s.dependency_errors.by_dep).map(([k, v]) => ({ label: k, value: v as number }))} color={PAL[3]} /></div>}
         </Card>
       </div>
-      <Card title="LLM attempts by model" help="Every call to a model, including failed ones that triggered a fallback. Latency is for successful attempts. Single-attempt successes from older events are included using the recorded model time.">
-        <SimpleTable head={['Model', 'Served', 'Attempts', 'OK', '429', 'Overloaded', 'Timeout', 'Conn.', '5xx', 'Other', 'p50', 'p95']} rows={s.models.map((x: any) => [x.model, x.served, x.attempts, fmtPct(x.ok_rate), x.rate_limit, x.overloaded, x.timeout, x.connection, x.server_error, x.other, fmtMs(x.p50_ms), fmtMs(x.p95_ms)])} empty="No model data in this range." />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Cache hit rate" value={fmtPct(s.cache.hit_rate)} sub={`L1 ${s.cache.l1} · L2 ${s.cache.l2}${s.cache.unknown_layer ? ` · layer unknown ${s.cache.unknown_layer}` : ''}`} help="Answers served without calling the model, by layer: L1 memory, L2 Supabase." />
+        <Kpi label="Cold vs warm (median)" value={`${fmtMs(s.cold.cold_p50)} / ${fmtMs(s.cold.warm_p50)}`} sub={`${s.cold.cold_n} cold · ${s.cold.warm_n} warm`} help="Cold = the first chat request after the server booted (Render free sleeps when idle)." small />
+        <Kpi label="Concurrency / memory" value={`${s.inflight.max ?? '—'} / ${s.memory.max_mb != null ? Math.round(s.memory.max_mb) : '—'}${s.memory.max_mb ? ' MB' : ''}`} sub={`median in-flight ${s.inflight.p50 ?? '—'}`} help="Peak simultaneous chat requests and peak process memory (512 MB limit on the free plan)." small />
+        <Kpi label="Retried after a short wait" value={fmtInt(s.fallback.retried)} sub={`of ${fmtInt(s.fallback.llm_requests)} model requests`} help="Every model was at a per-minute limit, so the server waited the few seconds Groq asked for and tried again." small />
+      </div>
+      <Card title="Models and providers" right={go && <button type="button" onClick={() => go('models')} className="tap-box rounded-lg px-2 py-1 text-xs font-semibold text-brand-800 hover:underline">Open Models →</button>}>
+        <p className="ink-2 text-sm">Which model answered, fallback reasons, latency and errors per model, and every limit now live on the Models tab.</p>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Latency by stage" help="Median / 95th percentile of server-side time, uncached answers only.">
           <SimpleTable head={['Stage', 'n', 'p50', 'p95']} rows={Object.values(s.stages).filter((x: any) => x.n).map((x: any) => [x.label, x.n, fmtMs(x.p50), fmtMs(x.p95)])} />
         </Card>
-        <Card title="Latency by model"><SimpleTable head={['Model', 'n', 'p50', 'p95']} rows={s.latency_by_model.map((x: any) => [x.model, x.n, fmtMs(x.p50), fmtMs(x.p95)])} empty="Not collected yet." /></Card>
-        <Card title="Dependency errors" help="Embedding, vector search, calendar or link lookups that failed during a question (all audiences). The answer still went out using whatever else worked.">
-          {Object.keys(s.dependency_errors.by_dep).length ? <HBars rows={Object.entries(s.dependency_errors.by_dep).map(([k, v]) => ({ label: k, value: v as number }))} color={PAL[3]} /> : <Empty>None recorded in this range.</Empty>}
-        </Card>
         <Card title="Rate limits, restarts, client errors">
           <ul className="space-y-1 text-sm">
             <li>Rate-limited requests: {Object.keys(s.rate_limited).length ? Object.entries(s.rate_limited).map(([k, v]) => `${k} ${v}`).join(', ') : 'none'}</li>
-            <li>Server boots: {s.boots.length ? s.boots.map((b: any) => pac(b.ts)).join('; ') : 'none recorded'}</li>
+            <li>Server restarts: {s.boots.length ? <details className="inline"><summary className="inline cursor-pointer">{restarts} (latest {pac(s.boots[s.boots.length - 1].ts)})</summary><span className="ink-2 block text-xs">{s.boots.map((b: any) => `${pac(b.ts)}${b.version ? ` (${b.version})` : ''}`).join('; ')}</span></details> : 'none recorded'}</li>
           </ul>
           <p className="ink-2 mb-1 mt-3 text-xs font-semibold">Client errors (shown audience)</p>
           <HBars rows={s.client_errors.map(([k, v]: [string, number]) => ({ label: k || '(empty)', value: v }))} color={PAL[3]} empty="None." />
         </Card>
       </div>
       <Card title="Web vitals by device" help="LCP (largest contentful paint, lower is better; under 2.5 s is good) and CLS (layout shift; under 0.1 is good), from the visitor's browser.">
-        <SimpleTable head={['Device', 'Page loads', 'LCP p50', 'LCP p75', 'CLS p75']} rows={s.vitals.map((v: any) => [v.device, v.n, fmtMs(v.lcp_p50), fmtMs(v.lcp_p75), v.cls_p75 ?? '—'])} empty="No web-vitals events in this range." />
+        <SimpleTable head={['Device', 'Page loads', 'LCP p50', 'LCP p75', 'CLS p75']} rows={s.vitals.map((v: any) => [<span key="d" className="flex items-center gap-1.5"><Dot tone={statusOf(v.lcp_p75, 2500, 4000)} />{v.device}</span>, v.n, fmtMs(v.lcp_p50), fmtMs(v.lcp_p75), v.cls_p75 ?? '—'])} empty="No web-vitals events in this range." />
       </Card>
     </div>
   );

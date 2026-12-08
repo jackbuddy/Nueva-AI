@@ -9,7 +9,7 @@ import type { Ctx } from './sections';
 // Numbers come from availability.py (answers) and the live server status (m.server.providers: configured providers, their counts, rests and last errors).
 
 const WHO: Record<string, string> = { groq: 'Groq (free)', cloudflare: 'Cloudflare', github: 'GitHub Models', gemini: 'Gemini', openrouter: 'OpenRouter', cerebras: 'Cerebras', groq_paid: 'Groq (paid)' };
-const who = (k: string) => WHO[k] ?? (k.startsWith('custom') ? `Custom ${k.slice(6)}` : k);
+export const who = (k: string) => WHO[k] ?? (k.startsWith('custom') ? `Custom ${k.slice(6)}` : k);
 
 export function attentionItems(m: any): { tone: 'bad' | 'warn' | 'info'; title: string; detail?: string }[] {
   const a = m.availability;

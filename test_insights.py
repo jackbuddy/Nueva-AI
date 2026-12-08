@@ -573,6 +573,53 @@ check("sources: distinct browsers per session src, untagged browsers counted as 
 check("sources: first-touch source counted per browser", fd == {"poster": 1, "tv": 1, "none": 1}, str(fd))
 check("sources: empty range does not crash", I.build([], NOW, 7, "users", profiles=[])["sources"]["n"] == 0)
 
+# ================================================================== delivery, errors, follow-ups, response-time distribution (Questions → Activity)
+da, db = "da" * 6, "db" * 6
+act_rows = [row(_t(0), da, "chat_sent", {"via": "typed"}, sid="da-sess-1"), chat(_t(1), da), row(_t(2), da, "chat_rendered", {"first_ms": 800, "total_ms": 2500, "hid": 1}, sid="da-sess-1"),
+            row(_t(3), da, "chat_sent", {"via": "typed"}, sid="da-sess-1"), chat(_t(4), da, q="second question"), row(_t(5), da, "chat_rendered", {"first_ms": 600, "total_ms": 900, "hid": 0}, sid="da-sess-1"),
+            row(_t(6), db, "chat_sent", {"via": "typed"}), row(_t(7), db, "chat_error_ui", {"message": "timed out"}), row(_t(8), db, "chat_sent", {"via": "typed"}), row(_t(9), db, "chat_stopped", {"after_ms": 3000})]
+for r_ in act_rows:
+    if r_["event"] == "chat_answered":
+        r_["session_id"] = "da-sess-1"
+am = I.build(act_rows, NOW, 7, "users", profiles=[prof(x, _t(0), [_t(0).date()]) for x in (da, db)])
+ak = am["kpis"]["cur"]
+check("activity: delivery = rendered / sent, errors and stops counted", ak["sent"] == 4 and ak["rendered"] == 2 and ak["delivery_rate"] == 0.5 and ak["errors_ui"] == 1 and ak["error_rate"] == 0.25 and ak["stopped"] == 1, str({k: ak[k] for k in ("sent", "rendered", "delivery_rate", "errors_ui", "stopped")}))
+check("activity: tab hidden while waiting is a share of answers that report it", ak["hidden_rate"] == 0.5 and ak["vis_n"] == 2)
+check("activity: follow-up rate and questions per person", ak["followup_rate"] == 1.0 and ak["q_per_asker"] == 2.0)
+lat = am["latency"]
+check("activity: response-time bands (browser and server)", lat["browser"] == [1, 0, 1, 0, 0, 0] and sum(lat["server_all"]) == 2 and lat["buckets"][0] == "under 1s", str(lat["browser"]))
+check("activity: series carry errors, sent/rendered and on-screen medians per bucket", sum(x["errors"] for x in am["series"]) == 1 and sum(x["sent"] for x in am["series"]) == 4 and any(x["seen_p50"] for x in am["series"]))
+check("activity: empty range is well-formed", I.build([], NOW, 7, "users", profiles=[])["kpis"]["cur"]["delivery_rate"] is None)
+
+# ================================================================== the summary cache: fresh, stale-while-refreshing, shared raw rows
+import time as _time
+import analytics as _an2
+calls = {"load": 0}
+class _Cache(Analytics):
+    def _load(self, since_iso, cap=0):
+        calls["load"] += 1
+        return [], False
+    def _profiles(self):
+        return []
+    def overrides(self):
+        return {}
+cc = _Cache(lambda: Rec(), start_thread=False)
+first = cc.summary(7, "users")
+cc.summary(7, "all")
+check("cache: two audiences of one range share one raw load", calls["load"] == 1)
+cc.raw_window(7)
+check("cache: the drill-down raw window reuses the rows and does not build a dashboard", calls["load"] == 1 and ("models",) not in cc._out_cache)
+t0_, v0 = cc._out_cache[(7, "users")]
+cc._out_cache[(7, "users")] = (t0_ - _an2.CACHE_S - 5, v0)
+stale = cc.summary(7, "users")
+check("cache: a stale view is returned at once, marked, and refreshed in the background", stale.get("stale_s", 0) >= _an2.CACHE_S)
+for _ in range(50):
+    if (7, "users") not in cc._refreshing and cc._out_cache[(7, "users")][0] > t0_ - 1:
+        break
+    _time.sleep(0.02)
+check("cache: the background refresh replaced the stale view", cc._out_cache[(7, "users")][0] >= t0_ - 1 and "stale_s" not in cc._out_cache[(7, "users")][1])
+check("cache: force always recomputes", "stale_s" not in cc.summary(7, "users", force=True))
+
 fails = [n for n, ok_ in RESULTS if not ok_]
 print(f"\n{len(RESULTS) - len(fails)}/{len(RESULTS)} passed")
 sys.exit(1 if fails else 0)

@@ -31,6 +31,7 @@ TABLE = "analytics_events"
 OVERRIDES_TABLE = "analytics_audience_overrides"
 MAX_ROWS = int(os.getenv("INSIGHTS_MAX_ROWS", "60000"))
 CACHE_S = 60
+STALE_S = 600            # an Insights view older than CACHE_S but younger than this is returned at once and recomputed in the background
 _TRIM_ORDER = ("attempts", "n_att", "waited_ms", "rss_mb", "up_s", "fb_why", "retries")
 
 
@@ -70,6 +71,8 @@ class Analytics:
         self._raw_cache: dict = {}
         self._out_cache: dict = {}
         self._profile_cache: tuple | None = None
+        self._load_locks: dict = {}
+        self._refreshing: set = set()
         self._override_cache: tuple | None = None
         self._mem_overrides: dict = {}
         self._watch_mem: dict = {}               # anon_id -> {flag, note, at}: flags not yet visible in the loaded rows
@@ -267,34 +270,75 @@ class Analytics:
         return out
 
     # ---- metrics --------------------------------------------------------
-    def summary(self, days: int = 7, selector: str = "users", now: datetime | None = None, force: bool = False) -> dict:
-        """days: 1, 7, 30, 90 or 0 (= all time). selector: users | users_internal | test_bots | all."""
-        import insights
-        key = (days, selector)
-        c = self._out_cache.get(key)
-        if c and not force and time.time() - c[0] < CACHE_S:
-            return c[1]
-        t0 = time.time()
-        self.flush()
-        now = now or datetime.now(timezone.utc)
-        # window plus the previous equal period (for deltas); all-time has no previous period
-        since = None if days == 0 else (now - timedelta(days=days * 2)).isoformat()
-        rc = self._raw_cache.get(days)
-        if rc and not force and time.time() - rc[0] < CACHE_S:
-            rows, truncated = rc[1], rc[2]
-        else:
+    def _rows(self, days: int, force: bool = False, now: datetime | None = None) -> tuple[list[dict], bool]:
+        """The raw rows of a range (window plus the previous equal period, for deltas; all time = everything), cached CACHE_S and loaded once
+        even when several requests ask at the same moment (the Overview fires a few in parallel)."""
+        lock = self._load_locks.setdefault(days, threading.Lock())
+        with lock:
+            rc = self._raw_cache.get(days)
+            if rc and not force and time.time() - rc[0] < CACHE_S:
+                return rc[1], rc[2]
+            self.flush()
+            now = now or datetime.now(timezone.utc)
+            since = None if days == 0 else (now - timedelta(days=days * 2)).isoformat()
             rows, truncated = self._load(since)
             self._raw_cache[days] = (time.time(), rows, truncated)
-        out = insights.build(rows, now, days, selector, self._profiles(), self.overrides(), truncated=truncated, health=self.health())
-        out["compute_ms"] = round((time.time() - t0) * 1000)
+            return rows, truncated
+
+    def _cached(self, key, compute, force: bool = False):
+        """Fresh (< CACHE_S): returned. Stale (< STALE_S): returned at once, recomputed in a background thread. Older, missing or forced: computed now."""
+        c = self._out_cache.get(key)
+        age = time.time() - c[0] if c else None
+        if c and not force and age < CACHE_S:
+            return c[1]
+        if c and not force and age < STALE_S:
+            if key not in self._refreshing:
+                self._refreshing.add(key)
+
+                def bg():
+                    try:
+                        self._out_cache[key] = (time.time(), compute(False))
+                    except Exception as e:
+                        self.last_error = f"refresh: {str(e)[:120]}"
+                    finally:
+                        self._refreshing.discard(key)
+                threading.Thread(target=bg, daemon=True).start()
+            return {**c[1], "stale_s": round(age)} if isinstance(c[1], dict) else c[1]
+        out = compute(force)
         self._out_cache[key] = (time.time(), out)
         return out
 
-    def raw_window(self, days: int):
-        """(rows, truncated) used by the drill-down endpoints; shares the 60 s cache."""
-        self.summary(days, "all")
-        rc = self._raw_cache.get(days)
-        return (rc[1], rc[2]) if rc else ([], False)
+    def summary(self, days: int = 7, selector: str = "users", now: datetime | None = None, force: bool = False) -> dict:
+        """days: 1, 7, 30, 90 or 0 (= all time). selector: users | users_internal | test_bots | all."""
+        import insights
+
+        def compute(f):
+            t0 = time.time()
+            n = now or datetime.now(timezone.utc)
+            rows, truncated = self._rows(days, f, n)
+            out = insights.build(rows, n, days, selector, self._profiles(), self.overrides(), truncated=truncated, health=self.health())
+            out["compute_ms"] = round((time.time() - t0) * 1000)
+            return out
+        if now is not None:                  # an explicit clock (tests, the warm-up): no cache
+            return compute(force)
+        return self._cached((days, selector), compute, force)
+
+    def raw_window(self, days: int, force: bool = False):
+        """(rows, truncated) used by the drill-down endpoints; shares the cache, without building the whole dashboard."""
+        return self._rows(days, force)
+
+    def models(self, chain: list, force: bool = False) -> dict:
+        """Insights → Models (models_report.py): the last 14 days of answers, every audience. The caller overlays the live server status."""
+        import insights
+
+        def compute(f):
+            t0 = time.time()
+            rows, truncated = self._rows(7, f)          # the 7-day range loads 14 days (window plus the previous week)
+            out = insights.models_payload(rows, datetime.now(timezone.utc), self._profiles(), self.overrides(), chain)
+            out["truncated"] = truncated
+            out["compute_ms"] = round((time.time() - t0) * 1000)
+            return out
+        return self._cached(("models",), compute, force)
 
     def profiles(self):
         return self._profiles()
@@ -320,9 +364,7 @@ class Analytics:
         c = self._out_cache.get(key)
         if c and not force and time.time() - c[0] < CACHE_S:
             return c[1]
-        if force:
-            self.summary(days, "all", force=True)            # reload the raw window too
-        rows, truncated = self.raw_window(days)
+        rows, truncated = self.raw_window(days, force)
         out = flagged.build(rows, datetime.now(timezone.utc), days, selector, self._profiles(), self.overrides())
         out["meta"]["truncated_source"] = truncated
         self._out_cache[key] = (time.time(), out)

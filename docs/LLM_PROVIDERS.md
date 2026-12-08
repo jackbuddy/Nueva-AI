@@ -98,7 +98,15 @@ the context or invent details.
 
 ## Seeing it
 
-**Insights → Overview → AI availability** shows, for the last 24 hours and 7 days: the share of questions that needed a model and got a real answer, who wrote them
-(Groq or each provider), the fallbacks per hour, each provider's calls against its cap, whether it is ready, resting or rejecting (bad key or model name), its last
-error, and the recent questions that still got a fallback. "Needs attention" lists fallbacks in the last 30 minutes and providers that reject requests.
-The Groq limit tab keeps showing Groq's own free-plan budget; provider answers are not counted against it.
+**Insights → Overview → AI health** is the first thing on the page: the share of questions that needed a model and got a real answer, Groq's rolling 24-hour use per
+model, each provider's calls against its cap, and fallbacks per hour. **Insights → Models** has the detail:
+
+- **Capacity**: per model, tokens and requests against the rolling limits, when it falls back under 80% / 50%, whether it is resting and why, Groq's own header numbers.
+- **Fallbacks**: where answers moved (from which model, to which, how often, why) and how good the answers were at each step.
+- **Compare models**: answers, OK rate, errors, response time, tokens and quality per model, provider and the fallback.
+- **History**: 14 days and 24 hours of who wrote the answers and tokens per Groq model.
+- **Tokens & background**: tokens by who asked (visitors, tests, warm-ups), measured; the gap between Groq's own count at a cut-off and what this site logged;
+  labelled estimates for evals and other runs that are not logged.
+- **Groq live**: what Groq's last responses said, and the recent cut-offs. **Test providers** sends one question to each provider.
+
+Warm-up answers at server start are logged (audience "system"), and a wake of the same deploy within `WARM_EVERY_H` hours (default 12) skips the warm-up.

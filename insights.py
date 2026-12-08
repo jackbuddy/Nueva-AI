@@ -51,7 +51,7 @@ FEATURES = [  # (label, predicate(name, props))
 DISCOVERY = ["onboarding_shown", "onboarding_dismiss", "hint_shown", "hint_click", "hint_dismiss", "ideas_open", "idea_click", "idea_save", "idea_unsave", "ideas_nav", "recent_click",
              "follow_team", "unfollow_team", "install_prompt_shown", "install_accept", "install_dismiss", "whatsnew_open", "pref_set", "first_answer_seen"]
 KNOWN_EVENTS = set(PASSIVE) | {"tab_view", "chat_sent", "chat_answered", "feedback", "feedback_text", "feedback_open", "starter_click", "suggestion_click",
-                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "outbound_click", "answer_link_click" } | set(DISCOVERY)
+                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "chat_stopped", "outbound_click", "answer_link_click" } | set(DISCOVERY)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -188,6 +188,30 @@ def device_of(e: Ev) -> str:
     return A.device_of_ua(e.ua)
 
 
+LATENCY_EDGES = [(1000, "under 1s"), (2000, "1-2s"), (4000, "2-4s"), (8000, "4-8s"), (15000, "8-15s"), (None, "15s+")]
+
+
+def lat_hist(values) -> list[int]:
+    """Counts per LATENCY_EDGES bucket (milliseconds)."""
+    out = [0] * len(LATENCY_EDGES)
+    for v in values:
+        if v is None:
+            continue
+        for i, (edge, _) in enumerate(LATENCY_EDGES):
+            if edge is None or v < edge:
+                out[i] += 1
+                break
+    return out
+
+
+def _group(evs, key, field) -> dict:
+    out = defaultdict(list)
+    for e in evs:
+        if e.p.get(field) is not None:
+            out[key(e)].append(e.p[field])
+    return out
+
+
 # ---------------------------------------------------------------- main build
 def build(rows, now: datetime, days: int, selector: str = "users", profiles=None, overrides=None, truncated: bool = False, health=None) -> dict:
     selector = selector if selector in SELECTORS else "users"
@@ -235,10 +259,14 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
             prof[r["anon_id"]] = {"first": ft, "last": lt or ft, "events": r.get("events") or 0, "chats": r.get("chats") or 0,
                                   "sessions": r.get("sessions") or 0, "uas": set(r.get("uas") or []), "auds": set(r.get("auds") or []),
                                   "dates": [date.fromisoformat(d) for d in (r.get("active_dates") or [])]}
-        for a, ft in first_in_rows.items():                 # browsers newer than the cached profile list
-            if a not in prof:
-                prof[a] = {"first": ft, "last": last_in_rows[a], "events": 0, "chats": 0, "sessions": 0,
-                           "dates": sorted({pac_date(e.t) for e in events if e.anon == a}), "uas": set(), "auds": set()}
+        missing = {a for a in first_in_rows if a not in prof}                 # browsers newer than the cached profile list
+        mdates = defaultdict(set)
+        for e in events:
+            if e.anon in missing:
+                mdates[e.anon].add(e.pt.date())
+        for a in missing:
+            prof[a] = {"first": first_in_rows[a], "last": last_in_rows[a], "events": 0, "chats": 0, "sessions": 0,
+                       "dates": sorted(mdates[a]), "uas": set(), "auds": set()}
     aud_of, aud_src = {}, {}
     for a, pr in prof.items():
         if A.is_system_id(a):
@@ -303,18 +331,33 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
         allt = [e.p.get("total_ms") for e in chats if e.p.get("total_ms") is not None]
         rendered = [e.p.get("total_ms") for e in evs if e.name == "chat_rendered" and e.p.get("total_ms")]
         first_r = [e.p.get("first_ms") for e in evs if e.name == "chat_rendered" and e.p.get("first_ms")]
+        sent = sum(1 for e in evs if e.name == "chat_sent")
+        n_rendered = sum(1 for e in evs if e.name == "chat_rendered")
+        vis_known = [e for e in evs if e.name == "chat_rendered" and "hid" in e.p]
+        errs_ui = sum(1 for e in evs if e.name == "chat_error_ui")
+        stopped = sum(1 for e in evs if e.name == "chat_stopped")
+        per_sess = Counter(e.sid for e in chats if e.sid)
         return {"visitors": len(users_seen), "active": len(active), "askers": len(askers), "chats": len(chats), "new": len(new), "returning": len(ret),
                 "well": well, "well_rate": ratio(well, len(chats)), "up": up, "down": down, "helpful": ratio(up, up + down),
                 "p50_total": pct(allt, .5), "p95_total": pct(allt, .95), "p50_llm_total": pct(tot, .5),
                 "p50_seen": pct(rendered, .5), "p95_seen": pct(rendered, .95), "p50_first_seen": pct(first_r, .5), "p95_first_seen": pct(first_r, .95),
-                "degraded": sum(1 for e in chats if e.p.get("degraded"))}
+                "degraded": sum(1 for e in chats if e.p.get("degraded")),
+                "sent": sent, "rendered": n_rendered, "delivery_rate": ratio(min(n_rendered, sent), sent), "errors_ui": errs_ui, "error_rate": ratio(errs_ui, sent),
+                "stopped": stopped, "auto_retry": sum(1 for e in evs if e.name == "chat_auto_retry"),
+                "hidden_n": sum(1 for e in vis_known if e.p.get("hid")), "vis_n": len(vis_known), "hidden_rate": ratio(sum(1 for e in vis_known if e.p.get("hid")), len(vis_known)),
+                "q_per_asker": round(len(chats) / len(answered_users), 2) if answered_users else None,
+                "followup_rate": ratio(sum(1 for v in per_sess.values() if v >= 2), len(per_sess)),
+                "vote_rate": ratio(up + down, len(chats)), "sources_opened": sum(1 for e in evs if e.name == "sources_toggle" and e.p.get("open")),
+                "copied": sum(1 for e in evs if e.name == "copy_answer"),
+                "no_context": sum(1 for e in chats if e.p.get("no_context")), "not_found": sum(1 for e in chats if e.p.get("fallback")),
+                "cached": sum(1 for e in chats if route_of(e.p)[0] in ("cache", "cache_l1", "cache_l2"))}
 
     cur = kpis(vis_w, w_start, w_end)
     prev = kpis(vis_p, p_start, w_start) if not all_time else None
 
     # ---- daily/hourly series --------------------------------------------------------
-    per = {k: {"visitors": set(), "active": set(), "askers": set(), "chats": 0, "well": 0, "degraded": 0, "up": 0, "down": 0, "sessions": set(), "tot": []}
-           for k in bucket_keys}
+    per = {k: {"visitors": set(), "active": set(), "askers": set(), "chats": 0, "well": 0, "degraded": 0, "up": 0, "down": 0, "sessions": set(), "tot": [],
+               "seen": [], "sent": 0, "rendered": 0, "errors": 0, "llm_tot": [], "ttft": []} for k in bucket_keys}
     for e in vis_w:
         b = per.get(bkey(e.t))
         if b is None:
@@ -332,6 +375,18 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
             b["degraded"] += bool(e.p.get("degraded"))
             if e.p.get("total_ms") is not None:
                 b["tot"].append(e.p["total_ms"])
+                if not e.p.get("cached") and route_of(e.p)[0] == "llm":
+                    b["llm_tot"].append(e.p["total_ms"])
+            if e.p.get("ttft_ms") is not None and not e.p.get("cached"):
+                b["ttft"].append(e.p["ttft_ms"])
+        elif e.name == "chat_sent":
+            b["sent"] += 1
+        elif e.name == "chat_rendered":
+            b["rendered"] += 1
+            if e.p.get("total_ms"):
+                b["seen"].append(e.p["total_ms"])
+        elif e.name in ("chat_error_ui", "chat_error"):
+            b["errors"] += 1
         elif e.name == "feedback":
             b["up" if e.p.get("value") == "up" else "down"] += e.p.get("value") in ("up", "down")
     new_by = defaultdict(set)
@@ -344,7 +399,9 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
         nw = len(new_by.get(k, set()) & b["visitors"])
         series.append({"k": k, "label": lab, "visitors": len(b["visitors"]), "active": len(b["active"]), "askers": len(b["askers"]), "chats": b["chats"],
                        "sessions": len(b["sessions"]), "new": nw, "returning": len(b["visitors"]) - nw, "well": b["well"], "degraded": b["degraded"],
-                       "up": b["up"], "down": b["down"], "p50": pct(b["tot"], .5)})
+                       "up": b["up"], "down": b["down"], "p50": pct(b["tot"], .5), "p95": pct(b["tot"], .95), "llm_p50": pct(b["llm_tot"], .5), "llm_p95": pct(b["llm_tot"], .95),
+                       "ttft_p50": pct(b["ttft"], .5), "seen_p50": pct(b["seen"], .5), "seen_p95": pct(b["seen"], .95), "sent": b["sent"], "rendered": b["rendered"],
+                       "errors": b["errors"], "well_rate": ratio(b["well"], b["chats"]), "helpful": ratio(b["up"], b["up"] + b["down"])})
 
     # ---- adoption & retention (all-time visit dates; independent of the range, always today-anchored) ------------------------
     today = now_p.date()
@@ -416,6 +473,12 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
 
     # ---- usage patterns -----------------------------------------------------------
     chats_w = [e for e in vis_w if e.name == "chat_answered"]
+    latency = {"buckets": [lab for _, lab in LATENCY_EDGES],
+               "server_all": lat_hist(e.p.get("total_ms") for e in chats_w),
+               "server_model": lat_hist(e.p.get("total_ms") for e in chats_w if not e.p.get("cached") and route_of(e.p)[0] == "llm"),
+               "browser": lat_hist(e.p.get("total_ms") for e in vis_w if e.name == "chat_rendered"),
+               "first_words": lat_hist(e.p.get("first_ms") for e in vis_w if e.name == "chat_rendered" and e.p.get("first_ms")),
+               "by_route": [{"route": r, "n": len(v), "p50": pct(v, .5), "p95": pct(v, .95)} for r, v in sorted(_group(chats_w, lambda e: route_of(e.p)[0], "total_ms").items(), key=lambda kv: -len(kv[1]))]}
     by_hour = [0] * 24
     heat = [[0] * 24 for _ in range(7)]
     for e in chats_w:
@@ -543,7 +606,7 @@ def build(rows, now: datetime, days: int, selector: str = "users", profiles=None
             "first_event": events[0].t.isoformat() if events else None, "last_event": events[-1].t.isoformat() if events else None}
     return {"meta": meta, "health": health or {}, "kpis": {"cur": cur, "prev": prev}, "series": series, "adoption": adoption, "funnel": funnel,
             "first_time": first_time, "sources": sources, "no_interaction": no_interaction, "cohorts": cohorts, "retention": overall, "usage": usage, "today": today_tl, "engagement": engagement,
-            "content": content, "quality": quality, "system": system, "groq": groq, "availability": avail, "token_breakdown": token_bd, "recent": recent, "audiences": audiences, "notes": notes, "diagnostics": diagnostics,
+            "content": content, "quality": quality, "system": system, "latency": latency, "groq": groq, "availability": avail, "token_breakdown": token_bd, "recent": recent, "audiences": audiences, "notes": notes, "diagnostics": diagnostics,
             "top_questions": [[q["key"], q["n"]] for q in top_questions]}
 
 
@@ -845,7 +908,7 @@ def system_section(events, ew, chats_w, show, bucket_keys, bucket_labels, bkey, 
             "memory": {"max_mb": max(rss_by_day.values()) if rss_by_day else None,
                        "by_bucket": [{"k": k, "label": l, "mb": rss_by_day.get(k)} for k, l in zip(bucket_keys, bucket_labels)]},
             "dependency_errors": {"by_dep": dict(dep), "by_bucket": [{"k": k, "label": l, "n": dep_day[k]} for k, l in zip(bucket_keys, bucket_labels)]},
-            "rate_limited": dict(rl), "boots": boots[-20:], "client_errors": [[k, v] for k, v in cerr.most_common(10)], "vitals": vitals,
+            "rate_limited": dict(rl), "boots": boots[-20:], "boot_count": len(boots), "client_errors": [[k, v] for k, v in cerr.most_common(10)], "vitals": vitals,
             "tokens": tokens, "old_rate_limit_degraded": old_429}
 
 
@@ -972,6 +1035,8 @@ def data_notes(events) -> list[dict]:
         ("Visit number and days since first visit", lambda e: e.name == "session_start" and "visit_number" in e.p, "measured"),
         ("Campaign source (?src=, first-touch source)", lambda e: e.name == "session_start" and ("src" in e.p or "first_src" in e.p), "measured"),
         ("Real browser user-agent on chat events", lambda e: e.name == "chat_answered" and e.ua and e.ua != "node", "measured"),
+        ("Tab visibility while waiting for an answer", lambda e: e.name == "chat_rendered" and "hid" in e.p, "measured"),
+        ("Warm-up answers (tokens spent at server start)", lambda e: e.name == "chat_answered" and e.p.get("bg") == "warmup", "measured"),
     ]
     out = [{"metric": m, "since": first(f), "kind": k} for m, f, k in spec]
     out += [
@@ -1040,3 +1105,25 @@ def resolve_short_id(profiles, sid: str) -> str | None:
         if short_id(r["anon_id"]) == sid:
             return r["anon_id"]
     return None
+
+
+# ---------------------------------------------------------------- Models tab (models_report.py) entry point
+def events_of(rows, profiles, overrides) -> list:
+    """Rows -> Ev objects (deduplicated, oldest first) with each browser's audience set; no other aggregation."""
+    rows, _ = dedupe(rows)
+    aud = _aud_map(rows, profiles, overrides or {})
+    out = []
+    for r in rows:
+        t = parse_ts(r.get("ts"))
+        if t is None or not r.get("anon_id"):
+            continue
+        e = Ev(t, r["anon_id"], r.get("session_id"), r.get("event") or "", r.get("props") or {}, r.get("ua") or "")
+        e.aud = aud.get(e.anon, "system" if A.is_system_id(e.anon) else "user")
+        out.append(e)
+    out.sort(key=lambda e: e.t)
+    return latest_feedback(out)
+
+
+def models_payload(rows, now: datetime, profiles, overrides, chain) -> dict:
+    import models_report
+    return models_report.section(events_of(rows, profiles, overrides), now, chain)

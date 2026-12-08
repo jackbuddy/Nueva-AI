@@ -5,7 +5,7 @@ import time
 import hmac
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request, Query
@@ -19,6 +19,7 @@ from groq import Groq
 
 import calendar_meta
 import settings
+import analytics as analytics_mod
 from analytics import Analytics
 from cache import TTLCache
 import event_precedence
@@ -147,6 +148,23 @@ STARTERS = [
 
 WARM_TOP = int(os.getenv("WARM_TOP", "8"))            # starters + the most-asked few; each one missing from the cache is a full model answer on every deploy
 _no_providers = threading.local()             # set in the warm-up thread: Groq only, never the extra providers
+WARM_EVERY_H = float(os.getenv("WARM_EVERY_H", "12"))   # a Render wake of the same commit within this many hours skips the warm-up
+
+
+def _warmed_recently() -> bool:
+    """Render's free plan sleeps when idle and every wake is a restart (15-27 a day in December 2026). A wake is not a deploy: when this commit
+    already started within WARM_EVERY_H hours, its warm-up answers are in the saved cache, so a second warm-up only spends tokens. Fails open."""
+    ver = os.getenv("RENDER_GIT_COMMIT", "")[:8]
+    if not ver or WARM_EVERY_H <= 0:
+        return False
+    try:
+        since = (datetime.now(timezone.utc) - timedelta(hours=WARM_EVERY_H)).isoformat()
+        before = datetime.fromtimestamp(chat_trace.BOOT_TS - 5, timezone.utc).isoformat()
+        rows = (get_supabase().table(analytics_mod.TABLE).select("ts").eq("event", "server_boot").eq("props->>version", ver)
+                .gte("ts", since).lt("ts", before).limit(1).execute().data)
+        return bool(rows)
+    except Exception:
+        return False
 
 
 def _warm():
@@ -161,6 +179,9 @@ def _warm():
     _no_providers.on = True                   # warm-up answers questions nobody has asked yet: never spend the extra providers' small free plans on them
     try:
         time.sleep(2)
+        if _warmed_recently():
+            print(f"Warm-up skipped: this commit already warmed up within {WARM_EVERY_H:g} h (a wake from sleep, not a deploy).", flush=True)
+            return
         if not data_status()["rows"]:
             print("Warm-up skipped: knowledge base unreadable (check SUPABASE_SERVICE_ROLE_KEY).", flush=True)
             return
@@ -173,7 +194,7 @@ def _warm():
         done = fresh = 0
         for q in todo:
             try:
-                r = answer_once(q)
+                r = answer_once(q, audience.SYSTEM_ID)      # logged (audience "system", bg=warmup) so Insights counts the tokens warm-ups spend
                 done += 1
                 if not r.get("cached"):
                     fresh += 1
@@ -1005,6 +1026,8 @@ def _track(req: QueryRequest, request: Request | None, props: dict, trace: Trace
             if trace is not None:
                 topic = chat_trace.topic_of(req.query, trace.topic_hint)
                 props = trace.props({**props, "topic": topic})
+            if req.anon_id == audience.SYSTEM_ID:
+                props = {**props, "bg": "warmup"}
             analytics.record("chat_answered", req.anon_id, req.session_id, props, path="/chat", ua=_client_ua(request),
                              flags=_flags(req, request), server_event=True)
     except Exception:
@@ -1170,9 +1193,9 @@ def _cache_put(req: QueryRequest, key, payload: dict, intent):
         answer_l2.put(req.query, payload, ttl, date_bound=bool(intent))
 
 
-def answer_once(query: str) -> dict:
-    """Blocking, uncached-or-cached answer used by /api/chat and the warm-up."""
-    req = QueryRequest(query=query)
+def answer_once(query: str, anon_id: str | None = None) -> dict:
+    """Blocking, uncached-or-cached answer used by /api/chat and the warm-up (anon_id=audience.SYSTEM_ID: logged as a background answer)."""
+    req = QueryRequest(query=query, anon_id=anon_id) if anon_id else QueryRequest(query=query)
     return _answer(req, None)
 
 
@@ -1728,9 +1751,29 @@ def metrics(request: Request, days: int = 7, token: str = "", aud: str = "users"
     sel = aud if aud in ("users", "users_internal", "test_bots", "all") else "users"
     out = analytics.summary(_clamp_days(days), sel, force=bool(refresh))
     out = {**out, "server": {"answer_cache": answer_cache.stats(), "embed_cache": retriever.embed_cache.stats(), "embedding": "supabase-edge:gte-small",
-                             "llm_model": LLM_MODEL, "fallbacks": FALLBACK_MODELS, "groq_live": groq_usage.snapshot(), "providers": backup.status(), "inflight": chat_trace.inflight_now(), "uptime_s": round(time.time() - chat_trace.BOOT_TS),
+                             "llm_model": LLM_MODEL, "fallbacks": FALLBACK_MODELS, "groq_live": groq_usage.snapshot(), "providers": backup.status(), "groq_resting": _resting_now(), "inflight": chat_trace.inflight_now(), "uptime_s": round(time.time() - chat_trace.BOOT_TS),
                              "rss_mb": chat_trace.rss_mb()}}
     return out
+
+
+def _resting_now() -> dict:
+    """Groq models this process is skipping right now because Groq refused them moments ago: {model: {resting_s, limit}}."""
+    out = {}
+    for m in [LLM_MODEL] + [x for x in FALLBACK_MODELS if x != LLM_MODEL]:
+        left, lim = _cooling(m)
+        if left > 0:
+            out[m] = {"resting_s": round(left), "limit": lim}
+    return out
+
+
+@app.get("/api/metrics/models")
+def metrics_models(request: Request, token: str = "", refresh: int = 0):
+    """Insights → Models: every Groq model and extra provider, capacity, history, fallback paths, comparison, background tokens (models_report.py)."""
+    _check_token(request, token)
+    import models_report
+    chain = [LLM_MODEL] + [x for x in FALLBACK_MODELS if x != LLM_MODEL]
+    base = analytics.models(chain, force=bool(refresh))
+    return models_report.overlay(base, datetime.now(timezone.utc), backup.status(), groq_usage.snapshot(), _resting_now())
 
 
 @app.get("/api/metrics/day")

@@ -52,7 +52,8 @@ UNIT = [
     "test_pipeline_run.py",        # subsystem: chunker.run() on a temp data folder (filters, dedupe, id namespaces, link cards)
     "test_fetchers.py",            # subsystem: crawl, public pages, Google docs, manual drops, Nexus import and their privacy gates, with a fake HTTP client
     "test_repo_hygiene.py",        # config drift: pinned dependencies, one Python version, every import declared
-    "test_availability.py",        # Insights "AI availability": who wrote each answer that needed a model, how many got the fallback
+    "test_availability.py",
+    "test_models_report.py",       # Insights → Models: capacity per model, fallback paths, comparison, background tokens, live overlay        # Insights "AI availability": who wrote each answer that needed a model, how many got the fallback
     "test_llm_providers.py",       # extra model providers after Groq: presets, real HTTP/stream parsing (mocked), limits, chain order, _create integration
     "test_scan_secrets.py",        # scripts/scan_secrets.py: what it catches and ignores, masked output, and that the repo itself is clean
     "test_tile_answers.py",        # tile_answers.py: no-model answers behind the Today tiles (next break, next home game)
