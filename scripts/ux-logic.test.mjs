@@ -111,6 +111,11 @@ t('install: dismissal cooldown, then at most two dismissals', () => {
   assert.equal(canShowInstall({ ...ic, dismissed: [NOW - 46 * DAY] }), true);
   assert.equal(canShowInstall({ ...ic, dismissed: [NOW - 200 * DAY, NOW - 100 * DAY] }), false);
 });
+t('install: desktop install (Chrome, Edge) follows the same rules', () => {
+  assert.equal(canShowInstall({ ...ic, platform: 'desktop' }), true);
+  assert.equal(canShowInstall({ ...ic, platform: 'desktop', visit: 1, answers: 2 }), false);
+  assert.equal(canShowInstall({ ...ic, platform: 'desktop', idle: false }), false);
+});
 t('install: shown-but-ignored cooldown', () => {
   assert.equal(canShowInstall({ ...ic, lastShown: NOW - 2 * DAY }), false);
   assert.equal(canShowInstall({ ...ic, lastShown: NOW - 8 * DAY }), true);

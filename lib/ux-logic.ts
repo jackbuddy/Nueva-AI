@@ -89,15 +89,17 @@ export function recordHintShown(st: HintState, id: HintId, now: number): HintSta
 
 // ---------------------------------------------------------------- install prompt
 
+export type InstallPlatform = 'android' | 'ios' | 'desktop' | null;   // desktop: Chromium's own install (Chrome, Edge)
+
 export interface InstallCtx {
-  platform: 'android' | 'ios' | null;
+  platform: InstallPlatform;
   standalone: boolean;
   visit: number;
   answers: number;
   dismissed: number[];          // timestamps of earlier dismissals
   lastShown: number;
   installed: boolean;
-  idle: boolean;                // nothing in progress: empty home, no draft, no answer streaming
+  idle: boolean;                // nothing in progress: no draft, no answer streaming (on the home screen, or right under a finished answer)
   now: number;
 }
 export const INSTALL_DISMISS_COOLDOWN_MS = 45 * DAY;

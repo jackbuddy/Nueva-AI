@@ -29,7 +29,7 @@ GROQ_DAILY_TOKENS = 200_000
 GROQ_TPM = 8_000
 
 PASSIVE = {"session_start", "page_view", "perf_load", "web_vitals", "backend_warm", "server_boot", "rate_limited", "dependency_error",
-           "client_error", "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "first_answer_seen", "chat_rendered", "answer_fallback"}
+           "client_error", "chat_error", "onboarding_shown", "hint_shown", "install_prompt_shown", "install_available", "first_answer_seen", "chat_rendered", "answer_fallback"}
 ASK_EVENTS = {"chat_sent", "chat_answered"}
 
 FEATURES = [  # (label, predicate(name, props))
@@ -49,7 +49,7 @@ FEATURES = [  # (label, predicate(name, props))
     ("Outbound / answer links", lambda n, p: n in ("outbound_click", "answer_link_click")),
 ]
 DISCOVERY = ["onboarding_shown", "onboarding_dismiss", "hint_shown", "hint_click", "hint_dismiss", "ideas_open", "idea_click", "idea_save", "idea_unsave", "ideas_nav", "recent_click",
-             "follow_team", "unfollow_team", "install_prompt_shown", "install_accept", "install_dismiss", "whatsnew_open", "pref_set", "first_answer_seen"]
+             "follow_team", "unfollow_team", "install_prompt_shown", "install_available", "install_accept", "install_dismiss", "whatsnew_open", "pref_set", "first_answer_seen"]
 KNOWN_EVENTS = set(PASSIVE) | {"tab_view", "chat_sent", "chat_answered", "feedback", "feedback_text", "feedback_open", "starter_click", "suggestion_click",
                                "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "chat_stopped", "outbound_click", "answer_link_click" } | set(DISCOVERY)
 

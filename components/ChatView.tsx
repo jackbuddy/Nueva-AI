@@ -390,6 +390,10 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
                     </div>
                   )}
                   {i === messages.length - 1 && !busy && hint && hint.msgId === m.id && <Hint id={hint.id} onAct={actHint} onCampus={hintCampus} onDismiss={dismissHint} />}
+                  {/* the install offer, right after an answer that worked (one nudge at a time: not with a hint, a hedge or an error) */}
+                  {i === messages.length - 1 && m.role === 'assistant' && !(hint && hint.msgId === m.id) && (
+                    <InstallPrompt where="answer" onShow={() => { if (stick.current) requestAnimationFrame(() => toBottom(true)); }} idle={!busy && !input && !ideasOpen && !m.streaming && !m.error && !m.degraded && !!m.content && !fallbackWhy(m)} />
+                  )}
                 </div>
               ))}
               <div ref={endRef} />

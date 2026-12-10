@@ -189,6 +189,7 @@ export function startAnalytics() {
         referrer: document.referrer ? new URL(document.referrer).host : 'direct',
         lang: navigator.language,
         dark: window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
+        standalone: (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true) ? 1 : 0,   // opened from the home screen / installed app
         ...campaignSource(),
       });
     }

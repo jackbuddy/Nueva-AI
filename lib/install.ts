@@ -1,5 +1,8 @@
 'use client';
 
+import { track } from './analytics';
+import type { InstallPlatform } from './ux-logic';
+
 /**
  * Add-to-home-screen support. Chromium fires `beforeinstallprompt` once and early, so it is captured at module load
  * (Shell imports this) and held until the visitor has had enough value for the prompt to be offered (see ux-logic canShowInstall).
@@ -12,7 +15,11 @@ const listeners = new Set<() => void>();
 export const onInstallReady = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallEvent; listeners.forEach((f) => f()); });
+  let announced = false;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); deferred = e as InstallEvent; listeners.forEach((f) => f());
+    if (!announced) { announced = true; try { track('install_available', { platform: installPlatform() }); } catch {} }
+  });
   window.addEventListener('appinstalled', () => { deferred = null; listeners.forEach((f) => f()); });
 }
 
@@ -20,12 +27,12 @@ export function isStandalone(): boolean {
   try { return matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true; } catch { return false; }
 }
 
-export function installPlatform(): 'android' | 'ios' | null {
+export function installPlatform(): InstallPlatform {
   if (typeof navigator === 'undefined') return null;
   if (deferred) {
     let phone = false;
     try { phone = matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 767px)').matches; } catch {}
-    return phone ? 'android' : null;   // desktop Chrome can install too, but this is a phone-first product: do not nag there
+    return phone ? 'android' : 'desktop';   // most visitors are on laptops (Insights, December 2026), and Chrome/Edge install it as its own window
   }
   const ua = navigator.userAgent;
   const iPadOS = /Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;
