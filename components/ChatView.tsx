@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, Check, ChevronDown, Copy, GraduationCap, History, Lightbulb, Link2, MapPin, RotateCw, Info, ShieldCheck, Square, SquarePen, Trophy, UtensilsCrossed, Users, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, CornerUpLeft, CalendarDays, Check, ChevronDown, Copy, GraduationCap, History, Lightbulb, Link2, MapPin, RotateCw, Info, ShieldCheck, Square, SquarePen, Trophy, UtensilsCrossed, Users, Zap } from 'lucide-react';
 import { Markdown } from './Markdown';
 import { Logo } from './Logo';
 import { track } from '@/lib/analytics';
@@ -38,8 +38,9 @@ const LOADING_LABEL: Partial<Record<Topic, string>> = {
   calendar: 'Checking the school calendar…', clubs: 'Looking through the clubs list…', resources: 'Looking for the right link…',
 };
 const STORE_KEY = 'nuevai.chat.v2';
+const PREV_KEY = 'nuevai.chat.prev';   // the conversation left by going Home (logo, New chat), so it can be reopened
 
-export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenResources }: { pendingAsk: string | null; onAskConsumed: () => void; onOpenCalendar: () => void; onOpenResources: () => void }) {
+export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenResources, homeSignal = 0 }: { pendingAsk: string | null; onAskConsumed: () => void; onOpenCalendar: () => void; onOpenResources: () => void; homeSignal?: number }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,6 +67,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
   const [ideasOpen, setIdeasOpen] = useState(false);
   const [phIdx, setPhIdx] = useState(0);
   const [focused, setFocused] = useState(false);
+  const [prev, setPrev] = useState<{ n: number; first: string } | null>(null);   // a conversation that can be reopened from Home
 
   // restore conversation for this browser tab
   useEffect(() => {
@@ -73,6 +75,8 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
       const raw = sessionStorage.getItem(STORE_KEY);
       // an answer that was still empty when the page was refreshed would show a loading skeleton forever: drop it
       if (raw) setMessages((JSON.parse(raw) as Message[]).filter((m) => m.role === 'user' || m.content).map((m) => ({ ...m, streaming: false })));
+      const p = sessionStorage.getItem(PREV_KEY);
+      if (p) { const pm = JSON.parse(p) as Message[]; const us = pm.filter((m) => m.role === 'user'); if (us.length) setPrev({ n: us.length, first: us[0].content }); }
     } catch {}
     saveGrade(null);   // the grade selector is gone: drop any value saved by an earlier version
     setRole(loadRole());
@@ -143,6 +147,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
   const send = useCallback(async (text: string, via: 'typed' | 'starter' | 'ask' | 'retry' | 'idea' | 'recent' = 'typed') => {
     const q = text.trim();
     if (!q || busy) return;
+    if (msgsRef.current.length === 0) { try { sessionStorage.removeItem(PREV_KEY); } catch {} setPrev(null); }   // a new conversation replaces the one left at Home
     const history = msgsRef.current.filter((m) => !m.error && !m.streaming && m.content).map((m) => ({ role: m.role, content: m.content }));
     const aId = uid();
     setHint(null);
@@ -217,7 +222,28 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
   useEffect(() => { if (pendingAsk) { send(pendingAsk, 'ask'); onAskConsumed(); } }, [pendingAsk, send, onAskConsumed]);
 
   const retry = (m: Message) => { if (m.query) { setMessages((p) => p.filter((x) => x.id !== m.id).slice(0, -1)); setTimeout(() => send(m.query!, 'retry'), 0); } };
-  const clear = () => { abortRef.current?.abort(); setMessages([]); clearLastAnswer(); track('chat_cleared'); };
+  // Home (the logo, New chat, "go to Home"): back to the start screen. The conversation is kept for this tab and offered back there,
+  // so going Home is never a loss.
+  const goHome = useCallback((via: 'new_chat' | 'logo' | 'fallback_link') => {
+    const cur = msgsRef.current;
+    abortRef.current?.abort();
+    if (cur.length) {
+      const keep = cur.filter((m) => m.role === 'user' || m.content).map((m) => ({ ...m, streaming: false }));
+      const us = keep.filter((m) => m.role === 'user');
+      try { sessionStorage.setItem(PREV_KEY, JSON.stringify(keep.slice(-24))); } catch {}
+      setPrev(us.length ? { n: us.length, first: us[0].content } : null);
+      track('chat_cleared', { via, n: us.length });
+    }
+    setMessages([]); setHint(null); clearLastAnswer();
+  }, []);
+  const clear = () => goHome('new_chat');
+  const resume = () => {
+    try { const raw = sessionStorage.getItem(PREV_KEY); if (raw) setMessages(JSON.parse(raw) as Message[]); sessionStorage.removeItem(PREV_KEY); } catch {}
+    track('chat_restored', { n: prev?.n ?? 0 });
+    setPrev(null);
+    stick.current = true;
+  };
+  useEffect(() => { if (homeSignal) goHome('logo'); }, [homeSignal, goHome]);
   const chooseRole = (r: Role | null) => { setRole(r); saveRole(r); track('pref_set', { role: r ?? 'none' }); if (r) endOnboarding('pref'); };
   const chooseCampus = (c: Campus | null) => { setCampus(c); saveCampus(c); track('pref_set', { campus: c ?? 'none' }); if (c) endOnboarding('pref'); };
   const empty = messages.length === 0;
@@ -341,6 +367,16 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
             </div>
             <div className="animate-rise relative z-20 mt-4 text-center" style={{ animationDelay: '100ms' }}>{prefs}</div>
 
+            {prev && (
+              <div className="animate-rise mt-4 text-center">
+                <button type="button" onClick={resume}
+                        className="surface tap-h inline-flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold text-brand-800 transition hover:bg-white hover:shadow-soft">
+                  <CornerUpLeft className="h-3.5 w-3.5 shrink-0 text-brand-500" aria-hidden />
+                  <span className="truncate">Back to your conversation{prev.first ? <span className="font-normal text-brand-600"> · {prev.first}</span> : null}</span>
+                </button>
+              </div>
+            )}
+
             {recentShown.length > 0 && (
               <div className="animate-rise mt-4 text-center" style={{ animationDelay: '120ms' }}>
                 <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500">Pick up where you left off</p>
@@ -368,7 +404,7 @@ export function ChatView({ pendingAsk, onAskConsumed, onOpenCalendar, onOpenReso
             <div role="log" aria-label="Conversation" className="mx-auto w-full max-w-3xl space-y-7 px-4 pb-6 pt-8 md:px-6">
               {messages.map((m, i) => (
                 <div key={m.id}>
-                  <Bubble m={m} onPatch={(p) => setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, ...p } : x)))} waking={waking && !!m.streaming && !m.content} onRetry={() => retry(m)} onOpenCalendar={onOpenCalendar} onHome={clear} />
+                  <Bubble m={m} onPatch={(p) => setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, ...p } : x)))} waking={waking && !!m.streaming && !m.content} onRetry={() => retry(m)} onOpenCalendar={onOpenCalendar} onHome={() => goHome('fallback_link')} />
                   {i === messages.length - 1 && !busy && !m.error && m.suggestions && m.suggestions.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2 pl-[38px]">
                       {/* while the campus hint is offering the same choice, do not show it twice */}

@@ -34,6 +34,7 @@ from followup import grade_relevant, valid_grade
 from intent import is_lunch_question
 import guard
 import lunch_lookup
+import club_lookup
 import tile_answers
 import about_me
 from prompts import PERSONA_BLOCKS, PERSONA_CALENDAR, PERSONA_LUNCH, PERSONA_SOURCES, SYSTEM_PERSONA, persona_for      # noqa: F401  (the prompt lives in prompts.py)
@@ -1275,9 +1276,22 @@ def _answer_inner(req: QueryRequest, request: Request | None, trace: Trace) -> d
 
 
 def _tile(req: QueryRequest, now: datetime) -> dict | None:
-    """The four recommended home-screen questions, answered from the lunch menu and the calendar before any retrieval or model call (see tile_answers.py).
+    """The four recommended home-screen questions, answered from the lunch menu and the calendar before any retrieval or model call (see tile_answers.py),
+    and club questions (which clubs meet on a day, one club's details), answered from the Clubs Catalog records (see club_lookup.py).
     A user-chosen model (the model picker / evaluation) always goes to the model."""
-    if req.model or req.history or not tile_answers.is_tile_question(req.query):
+    if req.model:
+        return None
+    if club_lookup.is_club_question(req.query):          # clubs: also on follow-ups, as long as the question itself says "club"
+        try:
+            sb = get_supabase()
+            d = club_lookup.club_answer(req.query, now.date(), club_lookup.load_clubs(sb), lambda day: lunch_lookup.closure_reason(sb, "san_mateo", day))
+        except Exception as e:
+            print(f"club lookup failed, answering the usual way: {str(e)[:120]}", flush=True)
+            d = None
+        if d is not None:
+            d["answer"] = guard.scrub_credentials(d["answer"])
+            return d
+    if req.history or not tile_answers.is_tile_question(req.query):
         return None
     campus = lunch_lookup.valid_campus(req.campus) if req.campus else None
 
@@ -1299,7 +1313,7 @@ def _tile(req: QueryRequest, now: datetime) -> dict | None:
 def _tile_track(req: QueryRequest, request: Request | None, d: dict, t0: float, trace: Trace) -> int:
     total = round((time.time() - t0) * 1000)
     trace.route = "direct"
-    _track(req, request, {"query": req.query[:300], "cached": False, "direct": d["kind"], "tile": True, "total_ms": total, "ttft_ms": total,
+    _track(req, request, {"query": req.query[:300], "cached": False, "direct": d["kind"], "tile": d["kind"].startswith("tile"), "total_ms": total, "ttft_ms": total,
                           "sources": len(d["sources"]), "alen": len(d["answer"])}, trace)
     return total
 

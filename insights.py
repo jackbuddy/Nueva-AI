@@ -51,7 +51,7 @@ FEATURES = [  # (label, predicate(name, props))
 DISCOVERY = ["onboarding_shown", "onboarding_dismiss", "hint_shown", "hint_click", "hint_dismiss", "ideas_open", "idea_click", "idea_save", "idea_unsave", "ideas_nav", "recent_click",
              "follow_team", "unfollow_team", "install_prompt_shown", "install_available", "install_accept", "install_dismiss", "whatsnew_open", "pref_set", "first_answer_seen"]
 KNOWN_EVENTS = set(PASSIVE) | {"tab_view", "chat_sent", "chat_answered", "feedback", "feedback_text", "feedback_open", "starter_click", "suggestion_click",
-                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_auto_retry", "chat_error_ui", "chat_stopped", "outbound_click", "answer_link_click" } | set(DISCOVERY)
+                               "feedback_detail", "answer_check", "answer_fallback", "sources_toggle", "copy_answer", "chat_cleared", "chat_restored", "chat_auto_retry", "chat_error_ui", "chat_stopped", "outbound_click", "answer_link_click" } | set(DISCOVERY)
 
 
 # ---------------------------------------------------------------- small helpers

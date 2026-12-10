@@ -71,6 +71,18 @@ def available_months(sb, campus: str) -> list[str]:
     return months
 
 
+_ALL = r"\ball (?:students|divisions|grades|campuses)\b|\bschool-?wide\b"
+_US = re.compile(r"\bUS\b|upper school|san mateo|" + _ALL, re.I)
+_LSMS = re.compile(r"\bLS\b|\bMS\b|lower school|middle school|hillsborough", re.I)
+
+
+def _other_division_only(line: str, campus: str) -> bool:
+    """The line names only the other campus's divisions (e.g. 'No Classes for LS/MS Students ONLY' when asking about San Mateo)."""
+    if campus == "san_mateo":
+        return bool(_LSMS.search(line)) and not _US.search(line)
+    return bool(re.search(r"\bUS\b|upper school", line, re.I)) and not re.search(r"\bLS\b|\bMS\b|lower school|middle school|" + _ALL, line, re.I)
+
+
 NO_CLASS_LINE = re.compile(r"\bno (?:school|classes|class)\b|\bno (?:ls|ms|us)\b", re.I)
 
 
@@ -96,6 +108,8 @@ def closure_reason(sb, campus: str, day: date) -> str | None:
             if m.get("source") == "calendar_day":
                 for ln in text.splitlines():
                     ln = ln.lstrip("- ").strip()
+                    if _other_division_only(ln, campus):
+                        continue                        # "No Classes for LS/MS Students ONLY" is a school day for the Upper School (and the reverse)
                     if NO_CLASS_LINE.search(ln) and re.search(div, ln, re.I | re.M):
                         why = re.sub(r"\s*\((?:all day|\d.*?)\)\s*(?:at .*)?$", "", ln).strip()
                         break

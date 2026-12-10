@@ -22,6 +22,7 @@ export function Shell() {
   const [tab, setTab] = useState<Tab>('chat');
   const [visited, setVisited] = useState<Set<Tab>>(new Set(['chat']));
   const [pendingAsk, setPendingAsk] = useState<string | null>(null);
+  const [homeSignal, setHomeSignal] = useState(0);   // the logo: back to the Chat start screen, wherever you are
   const [status, setStatus] = useState<'ready' | 'waking' | 'nodata'>('ready');
   const [animate, setAnimate] = useState(false);   // the toggle only slides after the first paint
 
@@ -87,7 +88,7 @@ export function Shell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-brand-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">Skip to content</a>
       <header className="pt-safe relative z-20 border-b hairline bg-white/90 backdrop-blur">
         <div className="px-safe mx-auto grid w-full max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-2 py-2 sm:gap-3 md:px-6">
-          <button onClick={() => go('chat', 'logo')} className="tap-box -ml-1 gap-2 justify-self-start rounded-full px-1" aria-label="Nueva AI home">
+          <button onClick={() => { go('chat', 'logo'); setHomeSignal((n) => n + 1); }} className="tap-box -ml-1 gap-2 justify-self-start rounded-full px-1" aria-label="Nueva AI home" title="Home">
             <Logo size={26} />
             <span className="hidden text-[15px] font-bold tracking-tight sm:block">Nueva<span className="text-brand-500">AI</span></span>
           </button>
@@ -123,7 +124,7 @@ export function Shell() {
       </header>
 
       <main id="main" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
-        <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" className={tab === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><ChatView pendingAsk={pendingAsk} onAskConsumed={consumed} onOpenCalendar={() => go('calendar', 'today_strip')} onOpenResources={() => go('resources', 'hint')} /></div>
+        <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" className={tab === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><ChatView homeSignal={homeSignal} pendingAsk={pendingAsk} onAskConsumed={consumed} onOpenCalendar={() => go('calendar', 'today_strip')} onOpenResources={() => go('resources', 'hint')} /></div>
         {visited.has('calendar') && <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar" className={tab === 'calendar' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><CalendarView onAsk={ask} /></div>}
         {visited.has('resources') && <div role="tabpanel" id="panel-resources" aria-labelledby="tab-resources" className={tab === 'resources' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}><ResourcesView onAsk={ask} /></div>}
       </main>
