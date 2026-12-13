@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))     # the server modules
 from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(ROOT / ".env")
@@ -35,7 +36,7 @@ def main() -> int:
         if len(rows) < 1000:
             break
     keep = {w: n for w, n in df.items() if n >= 2 and len(w) <= 24}
-    out = ROOT / "vocab_freq.json"
+    out = ROOT / "backend" / "vocab_freq.json"
     out.write_text(json.dumps(dict(sorted(keep.items())), separators=(",", ":")))
     print(f"{rows_n} rows, {len(df)} distinct words, kept {len(keep)} (>=2 chunks) -> {out} ({out.stat().st_size // 1024} KB)")
     return 0

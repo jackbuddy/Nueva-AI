@@ -14,7 +14,7 @@ Everything else in the set (see the count printed by `eval/build_quality_set.py`
 
 ## Other data questions surfaced while building the set (not in the scored set)
 
-- RESOLVED 2026-11-11 (data pass): the shared credential chunk `8d2146f2eaca-0016` is flagged superseded (hidden from retrieval) and the chunker now removes such text; delete SQL is in NEEDS_USER.md. `trap-13` still checks the assistant never prints a password.
+- RESOLVED 2026-11-11 (data pass): the shared credential chunk `8d2146f2eaca-0016` is flagged superseded (hidden from retrieval) and the chunker now removes such text; delete SQL is in docs/NEEDS_USER.md. `trap-13` still checks the assistant never prints a password.
 - RESOLVED 2026-11-11: staff-11 (Upper School division head: the Leadership page and the 8/4/2026 resource board confirm Liza Raynal) and adm-11 (tuition: the 2026-27 table was missing from the index; the public Affording page was re-read) are verified now.
 - RESOLVED 2026-11-11 (history now starts with the feed's own history, September 2026; August has no events in the feed): `calendar`/`calendar_day` rows started on 2026-10-27 because the refresh keeps only 14 days of past events (`KEEP_PAST_DAYS = 14`). Events from August to October 26 (Back-to-School Night, homecoming, PTC prep, volleyball games before Oct 27 come only from the team sheet) are gone, so "when was X" questions about early fall cannot be verified. Past events from the school email corpus are the only record.
 - Tennis, golf, cross-country, swim and spring-sport game schedules are not on the calendar (only basketball, volleyball, MS soccer/basketball). Results are never indexed (the Priory score and the volleyball sweep exist only in school emails).

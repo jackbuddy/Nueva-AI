@@ -465,7 +465,7 @@ export function AudiencePanel({ m, api, reload, internal, onInternal }: Ctx & { 
   useEffect(() => { load(); }, [load]);
   const mark = async (id: string, audience: string | null) => {
     setBusy(id); setErr('');
-    try { const j = await api('/api/metrics/mark', { method: 'POST', body: JSON.stringify({ id, audience }) }); if (!j.persisted) setErr('Saved in server memory only: the overrides table is missing, so this is lost on restart. See NEEDS_USER.md.'); await load(); reload(); }
+    try { const j = await api('/api/metrics/mark', { method: 'POST', body: JSON.stringify({ id, audience }) }); if (!j.persisted) setErr('Saved in server memory only: the overrides table is missing, so this is lost on restart. See docs/NEEDS_USER.md.'); await load(); reload(); }
     catch (e: any) { setErr(e.message); } finally { setBusy(''); }
   };
   const w = m.audiences.all_time;
@@ -481,7 +481,7 @@ export function AudiencePanel({ m, api, reload, internal, onInternal }: Ctx & { 
         <p className="ink-2 mt-2 text-xs">Other devices: open the site once with <code>/?internal=1</code> (undo with <code>?internal=0</code>).</p>
       </Card>
       <Card title="Heaviest browsers" help="Busiest anonymous ids, for cleaning up history. Ids are shown as short hashes. Changing a row only adds an override in analytics_audience_overrides; no event is changed or deleted.">
-        {state.overrides_ok === false && <Notice tone="warn">The overrides table is not installed yet: changes are kept in server memory only. Run supabase/analytics_v2.sql (see NEEDS_USER.md).</Notice>}
+        {state.overrides_ok === false && <Notice tone="warn">The overrides table is not installed yet: changes are kept in server memory only. Run supabase/analytics_v2.sql (see docs/NEEDS_USER.md).</Notice>}
         {err && <p role="alert" className="mb-2 text-sm text-rose-700">{err}</p>}
         {!rows ? <p className="ink-2 text-sm">Loading…</p> : (
           <SimpleTable head={['Id', 'Audience', 'Events', 'Questions', 'Days', 'First seen', 'Last seen', 'Device', 'Mark as']} caption="Heaviest browsers" rows={rows.map((r) => [

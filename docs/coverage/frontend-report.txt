@@ -4,7 +4,7 @@
 
 
 > test:logic
-> for f in scripts/*.test.mjs; do node --experimental-strip-types "$f" || exit 1; done
+> for f in tests/frontend/*.test.mjs; do node --experimental-strip-types "$f" || exit 1; done
 
 (node:39519) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/jacbudd/Developer/NuevAI/lib/calendar.ts is not specified and it doesn't parse as CommonJS.
 Reparsing as ES module because module syntax was detected. This incurs a performance overhead.

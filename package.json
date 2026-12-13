@@ -23,7 +23,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:logic": "for f in scripts/*.test.mjs; do node --experimental-strip-types \"$f\" || exit 1; done",
+    "test:logic": "for f in tests/frontend/*.test.mjs; do node --experimental-strip-types \"$f\" || exit 1; done",
     "test:coverage": "c8 --reporter=text --reporter=html --reporter=lcov --report-dir=docs/coverage/frontend --include=\"lib/**/*.ts\" --exclude=\"**/*.test.*\" npm run test:logic"
   }
 }

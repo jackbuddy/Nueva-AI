@@ -18,7 +18,9 @@ from pathlib import Path
 
 from . import calendar_feed, config
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # settings.py / embedder.py live at the repo root
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))   # settings.py / embedder.py live in backend/
 import embedder          # noqa: E402
 import freshness         # noqa: E402
 import settings          # noqa: E402

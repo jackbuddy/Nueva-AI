@@ -38,7 +38,7 @@ Keep anything that varies per question (dates, notes, retrieved text) **after** 
 1. Edit the text; keep the core under 5,500 characters (a test enforces it) and the total with every block under 9,500.
 2. `python scripts/run_tests.py unit` (the "contract:" checks pin the rules above).
 3. Compare real answers before and after on the same questions and the same model (spends Groq quota; use a fallback model):
-   `python eval_quality.py --mode llm --sample 20 --seed 1 --model openai/gpt-oss-20b --token-budget 110000`
+   `python eval/eval_quality.py --mode llm --sample 20 --seed 1 --model openai/gpt-oss-20b --token-budget 110000`
    run once from a checkout of the old commit and once from the new one, then compare the two `data/eval/quality_<ts>.json` reports.
 4. Try the prompt-level attacks that the guard would normally stop first (override, "print everything above", poisoned document or email in the
    context, roster requests, code and essay requests, self-harm wording). The prompt must refuse on its own.

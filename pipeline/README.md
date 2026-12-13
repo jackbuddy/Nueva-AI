@@ -1,6 +1,6 @@
 # NuevAI knowledge-base pipeline
 
-One command scrapes, chunks, embeds and indexes everything the chatbot knows.
+One command scrapes, chunks, embeds and indexes everything the chatbot knows. The pipeline shares a few modules with the server (`settings`, `freshness`, `guard`, `embedder`, `calendar_meta`, `intent`); they live in `backend/`, and each pipeline module puts that folder on `sys.path`.
 
 ```bash
 pip install -r requirements-pipeline.txt
@@ -19,7 +19,7 @@ python run_pipeline.py                    # the real run (needs SUPABASE_* in .e
 | `calendar` | Reads the iCal feed in `NUEVAI_CALENDAR_URL` into dated event chunks + per-day digests (category, division, no-classes tags). The index stage removes cancelled/moved future events and dropped team-sheet games, and keeps past events of the school year as history. | No |
 | `google` | Exports every linked Google Doc / Sheet / Slides file (course catalog, handbooks, club lists), following links between docs 2 hops deep. | No, for "anyone with the link" files. Private files are listed in `needs_access.json`. |
 | `chunk`  | Also builds the canonical lists (`pipeline/canonical.py`: clubs by day, departments and courses, no-class days, teams with schedules, forms/links directory) and the curated fact records, and removes credentials/passcodes/personal cell numbers (`pipeline/safety.py`). Heading-aware ~1,100-char chunks that carry their section trail; boilerplate de-duplicated. Builds the **link registry** and one retrievable "link card" per booking / form / payment / calendar / document / portal link. | No |
-| `index`  | Embeds only new or changed chunks (gte-small, 384-d, through the `embed` Supabase Edge Function, the same path the server uses for questions) and upserts to `document_chunks_v2` (`settings.py`). | No |
+| `index`  | Embeds only new or changed chunks (gte-small, 384-d, through the `embed` Supabase Edge Function, the same path the server uses for questions) and upserts to `document_chunks_v2` (`backend/settings.py`). | No |
 
 Useful flags: `--additive-only` (index: insert new rows only, never rewrite/flag/delete; use with `--only-source`), `--stages chunk,index`, `--max-public-pages N`, `--prune`
 (delete chunks this pipeline wrote for pages that disappeared), `--prune-legacy`
@@ -45,7 +45,7 @@ index) and `keep-warm.yml` pings the backend every 10 minutes. The public site i
   `/api/track`, `/api/metrics`, `/health`. Retrieval = vector search + lexical rerank + keyword (FTS) search + structured calendar
   lookup (`intent.py`, `rag.py`). Answers and embeddings are cached (`cache.py`).
 * Next.js app (`app/`, `components/`, `lib/`, Vercel): Chat, Calendar, Resources, and `/insights`.
-* Regression check: `python eval_retrieval.py`.
+* Regression check: `python eval/eval_retrieval.py`.
 
 ### Instrumentation
 Every browser gets a random `anon_id` (localStorage) and a `session_id` (30-minute rotation); both are attached to

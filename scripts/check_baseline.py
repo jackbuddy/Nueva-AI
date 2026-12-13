@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BASELINE = ROOT / "eval_baseline.json"
+BASELINE = ROOT / "eval" / "eval_baseline.json"
 
 
 def main() -> int:

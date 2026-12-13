@@ -1,7 +1,7 @@
 /**
  * Pure logic for the lunch card in Happening: just the main dish and the soup out of a day's menu lines.
  * (The server builds the same summary for the chat answer, tile_answers.py, so the card and the answer agree.)
- * No DOM, no storage, no fetching, so scripts/today.test.mjs can test it.
+ * No DOM, no storage, no fetching, so tests/frontend/today.test.mjs can test it.
  */
 
 // ---------------------------------------------------------------- lunch

@@ -19,7 +19,7 @@ design goal is to make abuse tedious, not impossible.
 2. **Wall** (`query_server._wall`): exempt -> skip. Banned -> HTTP 403 with the ban text. Paused -> HTTP 429 with the pause text. A pending owner
    message is delivered once, as the reply to this message (the question is not answered; the reply says so). Otherwise `guard.attack_category`
    decides whether this question earns a strike. Any internal error **fails open** (the visitor is served).
-3. Caches, retrieval, model chain (see README "Defaults"). If the browser is held by the quota (below) the model is skipped and the visitor gets the
+3. Caches, retrieval, model chain (see README "Configuration and defaults"). If the browser is held by the quota (below) the model is skipped and the visitor gets the
    degraded facts-and-links answer with an explanatory first line.
 
 Lunch, calendar, links and cached answers are not blocked by a pause or ban of *chat*; those endpoints do not call the wall.

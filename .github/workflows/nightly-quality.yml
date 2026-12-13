@@ -1,7 +1,7 @@
 name: Nightly quality
 
 # Runs the golden question set against the LIVE backend, serially (one request at a time, a pause between them) so it
-# stays under Groq's free-tier limits. Fails, so GitHub emails the owner, when the score falls below eval_baseline.json
+# stays under Groq's free-tier limits. Fails, so GitHub emails the owner, when the score falls below eval/eval_baseline.json
 # minus its tolerance, or when too many questions errored to grade. No secrets are needed (the backend URL is public).
 # STOPPED on purpose: this job spends about 1M Groq tokens per run, which is a few days of the free plan's real-visitor budget. The schedule is
 # removed; run it by hand (Actions > Nightly quality > Run workflow) when the quota allows, or restore the cron line below.
@@ -29,7 +29,7 @@ jobs:
           curl -fsS --max-time 120 --retry 3 --retry-delay 10 "$BACKEND/health" | tee health.json
           python -c "import json,sys; d=json.load(open('health.json')); sys.exit(0 if d.get('data_ok', True) else 1)"
       - name: Golden set (serial)
-        run: python -u eval_golden.py "$BACKEND" --sleep 6 --threshold 0 --limit 20     # each question is a model answer on the production budget
+        run: python -u eval/eval_golden.py "$BACKEND" --sleep 6 --threshold 0 --limit 20     # each question is a model answer on the production budget
       - name: Upload report
         id: upload
         if: always()

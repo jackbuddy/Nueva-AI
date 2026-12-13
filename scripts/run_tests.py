@@ -4,7 +4,7 @@
     python scripts/run_tests.py slow     # SLOWER: subsystem / end-to-end checks that read the live index (Supabase, read-only) or the deployed site.
                                           # Run nightly in CI; needs SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (steps that need them say so and skip).
     python scripts/run_tests.py all      # both
-    python scripts/run_tests.py check    # only verify that every test_*.py is assigned to a tier (a new test cannot be forgotten)
+    python scripts/run_tests.py check    # only verify that every tests/test_*.py is assigned to a tier (a new test cannot be forgotten)
     add --coverage to unit/slow/all to measure line+branch coverage of the backend (needs `pip install coverage`); the combined text, HTML
     and XML reports are written to docs/coverage/ (see docs/TESTING.md)
 
@@ -65,13 +65,15 @@ UNIT = [
 ]
 # (name, command) pairs that need the live index or the deployed site
 SLOW = [
-    ("test_resilience.py", ["test_resilience.py"]),                        # failure drills: real retrieval, faked model
-    ("test_llm_failures.py", ["test_llm_failures.py"]),                    # 401/403/5xx from the model degrade to a retrieved answer
-    ("eval_retrieval.py", ["eval_retrieval.py"]),                          # does the right fact reach the model (live index, read-only)
-    ("eval_quality.py --mode retrieval", ["eval_quality.py", "--mode", "retrieval"]),
+    ("test_resilience.py", ["tests/test_resilience.py"]),                        # failure drills: real retrieval, faked model
+    ("test_llm_failures.py", ["tests/test_llm_failures.py"]),                    # 401/403/5xx from the model degrade to a retrieved answer
+    ("eval_retrieval.py", ["eval/eval_retrieval.py"]),                          # does the right fact reach the model (live index, read-only)
+    ("eval_quality.py --mode retrieval", ["eval/eval_quality.py", "--mode", "retrieval"]),
 ]
 NEEDS_DB = {"test_resilience.py", "test_llm_failures.py", "eval_retrieval.py", "eval_quality.py --mode retrieval"}
-ENV = {**os.environ, "ANALYTICS_DISABLED": "1", "WARMUP_DISABLED": "1", "ANSWER_L2_DISABLED": "1", "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", "ci-offline-dummy")}
+# tests/ first (for _paths and testkit; `coverage run` does not add the script folder itself), then backend/ and the root, as tests/_paths.py does
+_PATH = os.pathsep.join(os.path.join(ROOT, d) for d in ("tests", "backend", "")) + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")
+ENV = {**os.environ, "PYTHONPATH": _PATH, "ANALYTICS_DISABLED": "1", "WARMUP_DISABLED": "1", "ANSWER_L2_DISABLED": "1", "GROQ_API_KEY": os.environ.get("GROQ_API_KEY", "ci-offline-dummy")}
 
 
 COVERAGE = "--coverage" in sys.argv
@@ -92,8 +94,8 @@ def coverage_reports() -> None:
 
 
 def unassigned() -> list[str]:
-    known = set(UNIT) | {c[0] for _, c in SLOW}
-    return sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT, "test_*.py")) if os.path.basename(f) not in known)
+    known = set(UNIT) | {os.path.basename(c[0]) for _, c in SLOW}
+    return sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT, "tests", "test_*.py")) if os.path.basename(f) not in known)
 
 
 def run(label: str, argv: list[str], skip_reason: str = "") -> bool:
@@ -120,14 +122,14 @@ def main() -> int:
         print(f"FAIL  test files not assigned to a tier in scripts/run_tests.py: {missing}")
         return 1
     if tier == "check":
-        print("ok: every test_*.py is assigned to a tier")
+        print("ok: every tests/test_*.py is assigned to a tier")
         return 0
     have_db = bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY")) or os.path.exists(os.path.join(ROOT, ".env"))
     results = []
     if COVERAGE:
         subprocess.run([sys.executable, "-m", "coverage", "erase", "--rcfile=.coveragerc"], cwd=ROOT, capture_output=True)
     if tier in ("unit", "all"):
-        results += [run(f, [f]) for f in UNIT]
+        results += [run(f, [os.path.join("tests", f)]) for f in UNIT]
     if tier in ("slow", "all"):
         results += [run(label, argv, "" if (have_db or label not in NEEDS_DB) else "no Supabase credentials") for label, argv in SLOW]
     if COVERAGE:

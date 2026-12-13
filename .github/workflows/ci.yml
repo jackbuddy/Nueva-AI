@@ -53,8 +53,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - name: Logic tests (scripts/*.test.mjs, pure functions, no DOM or network)
-        run: for f in scripts/*.test.mjs; do node --experimental-strip-types "$f" || exit 1; done
+      - name: Logic tests (tests/frontend/*.test.mjs, pure functions, no DOM or network)
+        run: for f in tests/frontend/*.test.mjs; do node --experimental-strip-types "$f" || exit 1; done
       - run: npx tsc --noEmit
       - run: npx next build
         env:

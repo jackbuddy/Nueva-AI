@@ -1,6 +1,6 @@
 name: Email ingest
 
-# Every 30 minutes, two incremental steps for the dedicated Gmail account (see README > Operations > Auto-ingestion):
+# Every 30 minutes, two incremental steps for the dedicated Gmail account (see docs/OPERATIONS.md > Auto-ingestion):
 #   1. read the inbox over IMAP and index forwarded school emails from allowed senders (unseen messages only)
 #   2. read the Google Sheets / Docs shared with the account over the Drive + Sheets APIs (only files new or changed since the last successful
 #      ingest; the manifest lives in Supabase because runners are ephemeral). Time-boxed so it always finishes inside the job timeout; what does

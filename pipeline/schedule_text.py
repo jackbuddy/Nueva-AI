@@ -16,7 +16,9 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))      # guard.py / intent.py / freshness.py live at the repo root
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))      # guard.py / intent.py / freshness.py live in backend/
 
 # --------------------------------------------------------------------------------------------------------------------- dates
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}

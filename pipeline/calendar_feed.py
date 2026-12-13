@@ -19,7 +19,9 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # freshness.py lives at the repo root
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))     # freshness.py lives at the repo root
 import calendar_meta  # noqa: E402
 import freshness      # noqa: E402
 from . import safety  # noqa: E402

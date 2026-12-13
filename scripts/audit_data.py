@@ -53,6 +53,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))     # the server modules
 
 import openpyxl                     # noqa: E402
 import freshness                    # noqa: E402
@@ -1215,7 +1216,7 @@ def audit_fresh(A: Audit, S: Sources):
             A.check(g, False, f"{r['chunk_id']} ({r['metadata'].get('source')}: {r['metadata'].get('title', '')[:40]!r}) has no indexed_at/source_date")
     A.passed(g, len(S.db) - len(miss))
     if pending:
-        A.info(g, f"{len(pending)} older rows without freshness metadata are not produced by the current pipeline (superseded copies; prune candidates, see NEEDS_USER.md)")
+        A.info(g, f"{len(pending)} older rows without freshness metadata are not produced by the current pipeline (superseded copies; prune candidates, see docs/NEEDS_USER.md)")
     for r in S.db:
         m = r["metadata"]
         if "source_date" in m:
@@ -1328,7 +1329,7 @@ def audit_orphans(A: Audit, S: Sources):
     for r in orph:
         m = r["metadata"] or {}
         if m.get("source") in STRUCTURED:
-            A.check(g, bool(m.get("superseded")), f"{m.get('source')} row {r['chunk_id']} ({m.get('title', '')[:50]!r}) is no longer produced by the pipeline and not flagged superseded (run the index stage; delete it later, see NEEDS_USER.md)", "orphan")
+            A.check(g, bool(m.get("superseded")), f"{m.get('source')} row {r['chunk_id']} ({m.get('title', '')[:50]!r}) is no longer produced by the pipeline and not flagged superseded (run the index stage; delete it later, see docs/NEEDS_USER.md)", "orphan")
         elif "source_url" not in m:
             A.check(g, False, f"row {r['chunk_id']} has no source_url (old pipeline)", "orphan")
     A.passed(g, len(S.db) - len(orph))
@@ -1522,7 +1523,7 @@ def audit_canon(A: Audit, S: Sources):
         pref = hashlib.sha1((u + "#public").encode()).hexdigest()[:12]
         A.check(g, any(r["chunk_id"].startswith(pref) for r in S.db), f"refreshed public page {u} is not in the index (run --stages public_pages,chunk,index --additive-only)", "orphan")
     flagged = [r for r in S.db_all if (r["metadata"] or {}).get("flagged_at")]
-    A.info(g, f"{len(flagged)} rows are flagged superseded by scripts/flag_rows.py and waiting for the owner's delete (NEEDS_USER.md)")
+    A.info(g, f"{len(flagged)} rows are flagged superseded by scripts/flag_rows.py and waiting for the owner's delete (docs/NEEDS_USER.md)")
 
 
 def audit_email(A: Audit, S: Sources):

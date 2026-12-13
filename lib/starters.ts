@@ -1,5 +1,5 @@
 /**
- * Starter questions that change with the date. Pure (no DOM, no storage) so scripts/ux-logic.test.mjs can test it.
+ * Starter questions that change with the date. Pure (no DOM, no storage) so tests/frontend/ux-logic.test.mjs can test it.
  * Every question here was checked against the live assistant and answers from the course sheet or the school calendar.
  * Update COMING_UP each school year and TEACH when the master schedule changes.
  */

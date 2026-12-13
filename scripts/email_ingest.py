@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Poll the dedicated Gmail account: forwarded school emails (IMAP) AND Google Sheets/Docs shared with it (Drive API). See README > Auto-ingestion.
+"""Poll the dedicated Gmail account: forwarded school emails (IMAP) AND Google Sheets/Docs shared with it (Drive API). See docs/OPERATIONS.md > Auto-ingestion.
 
     python scripts/email_ingest.py                 # one pass of both parts, incremental
     python scripts/email_ingest.py --only email    # just the mailbox (unread mail -> checks -> chunks -> Supabase, then marks it read)
@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))     # the server modules
 try:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")

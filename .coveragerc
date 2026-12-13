@@ -5,13 +5,7 @@ parallel = True
 data_file = data/coverage/.coverage
 source = .
 omit =
-    test_*.py
-    eval_*.py
-    bench_*.py
-    sweep_*.py
-    testkit.py
-    fake_supabase.py
-    share_fixtures.py
+    tests/*
     run_pipeline.py
     scripts/*
     eval/*

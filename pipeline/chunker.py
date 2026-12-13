@@ -22,7 +22,9 @@ from .common import load_pages
 from .links import build as build_links, link_cards
 from . import calendar_feed, canonical, facts, safety, sheets, sports, workbooks
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # freshness.py lives at the repo root (shared with rag.py)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))     # freshness.py lives at the repo root (shared with rag.py)
 import freshness      # noqa: E402
 
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")

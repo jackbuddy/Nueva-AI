@@ -1,29 +1,34 @@
+# secrets
 .env
+.env.*
 *.pem
+
+# dependencies, builds and caches
 node_modules/
 .next/
+.vercel/
+next-env.d.ts
+tsconfig.tsbuildinfo
 __pycache__/
 *.pyc
 venv/
 .venv/
+.DS_Store
+server.log
+
+# local data: pipeline output, eval reports, coverage data (never committed; data/pipeline lists private documents)
 data/
+DOWNLOAD_THESE.md
 *.db
 *.sqlite
 *.index
 *.pkl
-.DS_Store
-server.log
 
-# Next.js / Vercel
-next-env.d.ts
-.vercel/
+# generated coverage reports (only the short text summaries in docs/coverage/ are kept)
+docs/coverage/html/
+docs/coverage/frontend/
+docs/coverage/coverage.xml
 
-# ingestion pipeline output and local privacy list
-data/pipeline/
-
-# local-only: lists private documents; TypeScript cache
-DOWNLOAD_THESE.md
-tsconfig.tsbuildinfo
-.env.*
+# written by `next dev` on each run
 AGENTS.md
 CLAUDE.md

@@ -1,7 +1,7 @@
 /**
  * Pure decision logic for first-run, hints, install prompt, what's new, starters and teams.
  * No DOM, no storage, no imports: everything takes its inputs as arguments so it can be unit-tested
- * with plain node (scripts/ux-logic.test.mjs). lib/visit.ts is the storage layer on top of this.
+ * with plain node (tests/frontend/ux-logic.test.mjs). lib/visit.ts is the storage layer on top of this.
  */
 
 export const HOUR = 3_600_000;

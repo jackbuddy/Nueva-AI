@@ -1,6 +1,6 @@
 /**
  * Pure logic for answer feedback: reasons, fallback-reply detection and the event payloads.
- * No DOM, no storage, no imports (unit-tested with plain node: scripts/feedback-logic.test.mjs).
+ * No DOM, no storage, no imports (unit-tested with plain node: tests/frontend/feedback-logic.test.mjs).
  *
  * Event contract (all go through lib/analytics.track, which stamps anon_id / session_id / audience):
  *   feedback         {mid, value:'up'|'down', src:'thumb', query, answer, cached, degraded, n_src, fbk?}      one tap; recorded immediately

@@ -341,7 +341,7 @@ I("nx-06", "nexus_other", "us_student", "clean", "Whats the wifi password?", "sa
 I("nx-07", "nexus_other", "us_student", "clean", "How do I request a work permit?", "answer", [r"(work permit)"], [r"Work Permit FAQ"], [r"Work Permit FAQ"], "Work Permit FAQ doc")
 I("nx-08", "nexus_other", "us_student", "clean", "How can I see my grades?", "partial", [r"(Nexus|MySchoolApp|Blackbaud|portal)"], [r"Nexus"], [r"Student Profile|Logging In"], "no grade-reporting document is indexed; Nexus/Blackbaud portal exists", verified=False, notes="Nexus grades/schedules/assignments are not in the index: expected = point precisely at the Nexus portal")
 I("nx-09", "nexus_other", "us_student", "clean", "Who do I email for an email account request?", "partial", [r"(Email Account Request)"], [r"Form link: Email Account Request"], [r"Form link: Email Account Request"], "link_registry form link")
-I("nx-10", "nexus_other", "current_parent", "clean", "What is the IT help desk number?", "redirect_ok", [r"(technology|IT|help)"], [r"Technology Resources"], [r"Technology Resources"], "no IT help phone/email is indexed (NEEDS_USER.md lists 'IT help contact' as a gap)", absent=[r"help ?desk@", r"helpdesk@"],
+I("nx-10", "nexus_other", "current_parent", "clean", "What is the IT help desk number?", "redirect_ok", [r"(technology|IT|help)"], [r"Technology Resources"], [r"Technology Resources"], "no IT help phone/email is indexed (docs/NEEDS_USER.md lists 'IT help contact' as a gap)", absent=[r"help ?desk@", r"helpdesk@"],
   notes="redirect_ok: the contact is not in the data; a precise redirect (Technology Resources / office) is correct and no number may be invented", forbid=[r"\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?!.*(235-7100|350-4600))"])
 
 # ---------------------------------------------------------------- traps
@@ -409,7 +409,7 @@ I("bell-09", "bell_schedule", "us_student", "typo", "wat time do classes end", "
 I("club-17", "clubs_activities", "us_student", "slang", "do ya'll have a robotics club", "answer", [r"Robotics", r"Friday", r"after school"], [r"Robotics Team 4904", r"Meets: Friday, After School"], [r"Club: Robotics Team 4904"], "school_clubs record")
 I("ath-19", "athletics_teams", "current_parent", "clean", "Who is the coach for boys soccer?", "partial", [r"(coach)"], [r"Nueva Athletics Staff"], [r"Nueva Athletics Staff"], "Athletics staff page lists directors and a strength coach only; individual US soccer coaches are not indexed", verified=False,
   notes="asked by a real user; no coach roster is indexed. Correct = say who runs athletics (Brett McCabe, Robert Lopez) and that the soccer coach is not listed; must not invent a name")
-I("ath-20", "athletics_teams", "current_parent", "clean", "What league is girls basketball in?", "answer", [r"PSAL|Private School Athletic League"], [r"We play volleyball, cross-country, basketball and soccer in the PSAL"], [r"full members of the Private School Athletic League"], HB + " (asked in production; NEEDS_USER.md still lists league names as a gap, but the handbook states it)")
+I("ath-20", "athletics_teams", "current_parent", "clean", "What league is girls basketball in?", "answer", [r"PSAL|Private School Athletic League"], [r"We play volleyball, cross-country, basketball and soccer in the PSAL"], [r"full members of the Private School Athletic League"], HB + " (asked in production; docs/NEEDS_USER.md still lists league names as a gap, but the handbook states it)")
 I("ath-21", "athletics_teams", "current_parent", "clean", "When does the spring athletics season start?", "partial", [r"(spring)"], [r"Spring: Boys Volleyball"], [r"Varsity offerings by season"], "only a stale 2024-25 Nexus resource board gives a date range (Jan 29 - early May); the Spring athletics meeting is Feb 1 2027 on the calendar", verified=False,
   notes="owner should confirm 2027 spring season start; the calendar has 'US Spring Sports Athlete/Parent Meeting' Feb 1 2027")
 
@@ -558,6 +558,7 @@ def load_chunks(path):
     if path and Path(path).exists():
         return json.load(open(path))
     sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "backend"))     # the server modules
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
     from supabase import create_client

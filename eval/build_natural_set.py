@@ -1,7 +1,7 @@
 """Builds eval/natural_set.json: NATURAL rephrasings of verified golden questions (eval/quality_set.json).
 
     python eval/build_natural_set.py            # writes eval/natural_set.json (read-only on the index: only the log-* items are verified live)
-    python eval_natural.py                      # free retrieval-mode run + paraphrase-robustness report
+    python eval/eval_natural.py                      # free retrieval-mode run + paraphrase-robustness report
 
 Every paraphrase keeps the source item's verified expectation (expect / retr / forbid / dynamic / campus / behavior), so the check stays
 mechanical: "does the context the model would see still hold the fact when the question is worded the way people really type?".
@@ -453,6 +453,7 @@ def build(verify_live: bool = True) -> list[dict]:
         os.environ.setdefault("WARMUP_DISABLED", "1")
         os.environ.setdefault("ANSWER_L2_DISABLED", "1")
         sys.path.insert(0, str(ROOT))
+        sys.path.insert(0, str(ROOT / "backend"))     # the server modules
         import query_server as qs
         from datetime import datetime
         sb = qs.get_supabase()

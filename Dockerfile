@@ -10,7 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+# Only the server code goes into the image (backend/); the pipeline, tests and frontend are not needed to answer questions.
+COPY backend/ .
 
 EXPOSE 10000
 

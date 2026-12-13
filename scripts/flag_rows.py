@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))     # the server modules
 
 import freshness                    # noqa: E402
 from pipeline import config, safety  # noqa: E402

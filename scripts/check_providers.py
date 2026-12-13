@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))     # the server modules
 
 QUESTIONS = ["When is winter break?", "What's the phone policy?", "How do I start a club?", "Who teaches Physics?",
              "What does an A' day mean?", "How does financial assistance work?"]

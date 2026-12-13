@@ -34,7 +34,9 @@ from email.utils import parseaddr, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # guard.py / freshness.py / settings.py live at the repo root
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))     # guard.py / freshness.py / settings.py live in backend/
 import freshness   # noqa: E402
 import guard       # noqa: E402
 import settings    # noqa: E402

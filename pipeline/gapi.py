@@ -30,7 +30,7 @@ MAX_FILES = 2000
 MAX_EXPORT_BYTES = 8_000_000
 
 NOT_CONFIGURED = ("Google ingestion not configured: set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET and GOOGLE_OAUTH_REFRESH_TOKEN "
-                  "(GitHub Actions secrets or local environment variables; see README > Auto-ingestion). Skipping Sheets/Docs; email ingest is unaffected.")
+                  "(GitHub Actions secrets or local environment variables; see docs/OPERATIONS.md > Auto-ingestion). Skipping Sheets/Docs; email ingest is unaffected.")
 
 REAUTH = ("Google refused the stored refresh token ({why}). Re-authorize: run `python scripts/google_auth_setup.py` on your machine, signed in as the "
           "ingest Gmail account, and put the new token in the GitHub secret GOOGLE_OAUTH_REFRESH_TOKEN. If this keeps happening every 7 days, the OAuth "
