@@ -367,6 +367,25 @@ check("intent: diet word captured", intent.parse_lunch("vegetarian options for l
 check("intent: dish search when no date is given", intent.parse_lunch("when is pizza on the menu", T).keywords == ["pizza"] and intent.parse_lunch("what's the soup today", T).keywords == [])
 check("intent: 'and the day after?' after a lunch question", intent.parse_lunch("and the day after?", T, None, "what's for lunch tomorrow at hillsborough").days == [date(2026, 10, 22)])
 check("intent: prek flagged", intent.parse_lunch("prek lunch today", T).prek)
+# flagged Dec 13, 2026 (a Sunday): week questions, a date-only follow-up and two weekday names
+SUN = date(2026, 12, 13)
+WK = [date(2026, 12, d) for d in range(14, 19)]
+check("intent: 'for the week' on a Sunday is the coming Mon-Fri, not a dish search",
+      (lambda li: li.days == WK and li.date_given and li.keywords == [])(intent.parse_lunch("what's for lunch for the week", SUN)))
+check("intent: 'this week' on a Saturday or Sunday is the coming school week",
+      intent.parse_lunch("lunch this week", SUN).days == WK and intent.parse_lunch("lunch this week", date(2026, 12, 12)).days == WK)
+check("intent: 'this week' on a weekday is today to Friday", intent.parse_lunch("lunch this week", date(2026, 12, 16)).days == WK[2:])
+check("intent: 'rest of week' after a lunch question is that lunch question for the week",
+      (lambda li: li is not None and li.days == WK)(intent.parse_lunch("rest of week", SUN, None, "what's for lunch today")))
+check("intent: 'what about thursday?' after a lunch question; the campus asked before is kept",
+      (lambda li: li is not None and li.days == [date(2026, 12, 17)] and li.campuses == ["hillsborough"])(
+          intent.parse_lunch("what about thursday?", SUN, None, "hillsborough lunch tomorrow")))
+check("intent: a date-only follow-up after a non-lunch question, or with other words, is not lunch",
+      intent.parse_lunch("rest of week", SUN, None, "when are the basketball games") is None
+      and intent.parse_lunch("games next week", SUN, None, "what's for lunch today") is None)
+check("intent: two weekday names are both days", intent.parse_lunch("thursday friday lunch the same?", SUN).days == [date(2026, 12, 17), date(2026, 12, 18)])
+check("intent: brackets added by the follow-up resolver do not override the weekdays asked",
+      intent.parse_lunch("thursday friday lunch the same (rest of week)", SUN).days == [date(2026, 12, 17), date(2026, 12, 18)])
 
 # ------------------------------------------------------------------ retrieval (rag) with the fake database
 fresh_cache()

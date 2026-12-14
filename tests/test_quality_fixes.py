@@ -51,6 +51,10 @@ check("refusal: eval_quality uses the same detector", __import__("eval_quality")
 # ------------------------------------------------------------------ typos / slang
 check("typo: tommrow -> tomorrow (slang table)", qnorm.fix_typos("Whats for lunch tommrow") == "what's for lunch tomorrow")
 check("typo: wen/skool/brake", qnorm.fix_typos("wen is skool out for thanksgiving brake") == "when is school out for thanksgiving break")
+check("typo: question words and day names beat frequent indexed words (wahts -> what's, not wants; thruday -> thursday)",
+      qnorm.fix_typos("wahts for lunch") == "what's for lunch" and qnorm.fix_typos("so thruday friday") == "so thursday friday"
+      and qnorm.fix_typos("lunch fridya") == "lunch friday")
+check("typo: real look-alike words are left alone", qnorm.fix_typos("sundae bar whereas") == "sundae bar whereas")
 check("typo: b ball / b-ball / bball", all("basketball" in qnorm.fix_typos(x) for x in ("varsity b ball", "JV b-ball", "bball schedule")))
 check("typo: wat time -> what time", qnorm.fix_typos("wat time do classes end") == "what time do classes end")
 qnorm.set_vocab({"schedule": 400, "scheduling": 50, "volleyball": 120, "tutorial": 60, "advisors": 80, "chemistry": 200, "mixed": 30, "media": 40, "hockey": 2, "priory": 9})

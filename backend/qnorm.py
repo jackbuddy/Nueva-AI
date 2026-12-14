@@ -21,7 +21,7 @@ _vocab: dict[str, int] | None = None
 SLANG = {
     "tommrow": "tomorrow", "tomorow": "tomorrow", "tomorro": "tomorrow", "tommorow": "tomorrow", "tommorrow": "tomorrow", "tmrw": "tomorrow",
     "tmr": "tomorrow", "tmw": "tomorrow", "2morrow": "tomorrow", "tomm": "tomorrow", "tonite": "tonight", "yday": "yesterday",
-    "wen": "when", "whn": "when", "wehn": "when", "wat": "what", "wut": "what", "wht": "what", "whats": "what's", "wats": "what's", "wich": "which",
+    "wen": "when", "whn": "when", "wehn": "when", "wat": "what", "wut": "what", "wht": "what", "waht": "what", "whta": "what", "whats": "what's", "wats": "what's", "wich": "which",
     "whos": "who's", "skool": "school", "scool": "school", "schol": "school", "shcool": "school", "shedule": "schedule", "schedual": "schedule",
     "scedule": "schedule", "schdule": "schedule", "sched": "schedule", "calender": "calendar", "calandar": "calendar",
     "brake": "break", "braek": "break", "bball": "basketball", "b-ball": "basketball", "bskball": "basketball", "hw": "homework",
@@ -123,15 +123,38 @@ def fix_typos(q: str, extra_known: set[str] | frozenset = frozenset()) -> str:
     def fix(m):
         w = m.group(0)
         lw = w.lower()
-        if len(lw) < 5 or lw in COMMON or lw in v or lw in extra_known or w[0].isupper() and m.start() > 0 or not w.islower() and not w.istitle():
+        if len(lw) < 5 or lw in COMMON or lw in NOT_TYPOS or lw in v or lw in extra_known or w[0].isupper() and m.start() > 0 or not w.islower() and not w.istitle():
             return w
         if any(x in v or x in COMMON for x in _forms(lw)):
             return w                # an inflection of a word the index has ("advisor" / "advisors", "advises" / "advise")
+        pref = _preferred(lw)
+        if pref:
+            return pref             # "wahts" is "what's", not the more frequent indexed "wants"; "thruday" is "thursday"
         near = _nearest(lw)
         if near and len(lw) == 4 and v.get(near, 0) < 50:
             return w
         return near if near and (w.islower() or m.start() == 0) else w
     return re.sub(r"[A-Za-z]+", fix, q)
+
+
+# Question words and day names win over the index vocabulary: a one-letter slip in them ("wahts", "thruday", "fridya") must not snap
+# to a frequent indexed word ("wants"), and these words are rare in the indexed text itself.
+PREFERRED = {"whats": "what's", "where": "where", "which": "which", "tomorrow": "tomorrow",
+             **{d: d for d in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")}}
+
+
+NOT_TYPOS = {"sundae", "sundaes", "whereas", "wheres", "whence", "witch"}     # real words one or two letters from a preferred word
+
+
+def _preferred(w: str) -> str | None:
+    if w in NOT_TYPOS:
+        return None
+
+    def near(k: str) -> bool:
+        d = 2 if len(k) >= 7 and len(w) >= 7 else 1     # two slips only in a long day name ("thruday" -> "thursday")
+        return k[0] == w[0] and _edit_distance(w, k, d) <= d
+    hits = {PREFERRED[k] for k in PREFERRED if near(k)}
+    return hits.pop() if len(hits) == 1 else None
 
 
 def _forms(w: str) -> list[str]:

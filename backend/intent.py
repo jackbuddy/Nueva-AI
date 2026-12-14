@@ -122,6 +122,14 @@ def _school_year_date(today: date, month: int, day: int) -> date | None:
         return None
 
 
+THIS_WEEK = re.compile(r"\b(?:this|the|rest of(?: the)?|this school|the school|for the) week\b(?! of\b)|\bweek'?s (?:lunch|menu)", re.I)
+
+
+def weekdays_named(q: str) -> list[int]:
+    """Every weekday the text names, in week order ("thursday friday" -> [3, 4])."""
+    return [i for i, wd in enumerate(WEEKDAYS) if re.search(rf"\b{wd}s?\b", q, re.I)]
+
+
 def parse_range(q: str, today: date):
     """-> (start, end, label) or None"""
     s = q.lower()
@@ -138,8 +146,10 @@ def parse_range(q: str, today: date):
     if re.search(r"\bnext week\b", s):
         mon = _next_weekday(today, 0, strictly_after=True)
         return mon, mon + timedelta(days=6), "next week"
-    if re.search(r"\bthis week\b", s):
-        return today, today + timedelta(days=6 - today.weekday()), "this week"
+    if THIS_WEEK.search(s):
+        # "this week", "the week", "rest of the week". On a Saturday or Sunday the week people mean is the coming one
+        end = today + timedelta(days=6 - today.weekday() + (7 if today.weekday() >= 5 else 0))
+        return today, end, "this week"
     if re.search(r"\bnext weekend\b", s):
         sat = _next_weekday(today, 5, strictly_after=True) + timedelta(days=7 if today.weekday() < 5 else 0)
         return sat, sat + timedelta(days=1), "next weekend"
@@ -355,11 +365,56 @@ def is_lunch_question(question: str) -> bool:
     return bool(DIET_WORD.search(q) and DIET_CONTEXT.search(q) and re.search(r"\b(options?|available|eat|food|offer\w*|serv\w+|meals?)\b", q, re.I))
 
 
+# a follow-up made only of date words and filler ("rest of week", "so what about thursday and friday?", "next week then") can borrow the
+# previous lunch question; anything else ("games next week") is a new question
+_DATE_FILLER = set("""so and or what about how then same the a for of rest this next week weeks school day days on is it its are they them
+lunch lunches menu menus too also ok okay please again what's whats as well both""".split()) | set(WEEKDAYS) | {w + "s" for w in WEEKDAYS} | \
+    {"today", "tomorrow", "weekend", "month", "after", "before", "following"}
+
+
+def _only_dates(q: str) -> bool:
+    words = re.findall(r"[a-z']+", q.lower())
+    return 0 < len(words) <= 10 and all(w in _DATE_FILLER or w in MONTHS for w in words)
+
+
+def _lunch_days(q: str, rng, today: date) -> tuple[list[date], str, bool]:
+    """-> (days, label, wide) for a lunch question. Two or more weekday names ("thursday friday") are those days; a range is its school days."""
+    main = re.sub(r"\s*\([^)]*\)\s*$", "", q)       # the follow-up resolver may append the previous question's words in brackets
+    wds = weekdays_named(main)
+    if len(wds) > 1 and not THIS_WEEK.search(main) and not re.search(r"\bnext week\b", main):
+        days = sorted(_next_weekday(today, i) for i in wds)
+        return days, " and ".join(d.strftime("%A") for d in days), False
+    if rng:
+        start, end, label = rng
+    else:
+        start = end = today
+        label = "today"
+    n = min((end - start).days + 1, 31)
+    days = [start + timedelta(days=i) for i in range(n)]
+    if len(days) > 1:
+        days = [d for d in days if d.weekday() < 5] or days[:1]   # a week or a month: school days only
+    wide = len(days) > 5
+    if wide:
+        days = [d for d in days if d >= today][:5] or days[:5]
+    return days, label, wide
+
+
 def parse_lunch(question: str, today: date, campus: str | None = None, previous_user_msg: str = "") -> LunchIntent | None:
     """-> LunchIntent or None. `campus` is the optional saved setting ('san_mateo' | 'hillsborough'); a campus named in the question wins."""
     q = question.lower()
     rng = parse_range(q, today)
     if not is_lunch_question(question):
+        # "rest of week" / "what about thursday?" / "next week?" right after a lunch question: the same question for those days
+        if previous_user_msg and is_lunch_question(previous_user_msg) and _only_dates(q) and (rng or weekdays_named(q)):
+            base = parse_lunch(previous_user_msg, today, campus)
+            if not base:
+                return None
+            days, label, wide = _lunch_days(q, rng, today)
+            named = campus_in_text(question)
+            if named:
+                base.campuses, base.campus_from = named, "text"
+            base.days, base.label, base.date_given, base.wide, base.keywords = days, label, True, wide, []
+            return base
         # "and the day after?" / "what about the day before?" right after a lunch question: same question, neighbouring day
         rel = re.search(r"\b(the )?(next|following) day\b|\bday after( that)?\b|\b(the )?(previous|day before)\b", q)
         if not (rel and previous_user_msg and is_lunch_question(previous_user_msg) and len(q.split()) <= 8):
@@ -372,19 +427,8 @@ def parse_lunch(question: str, today: date, campus: str | None = None, previous_
             return None
         base.days, base.label, base.date_given, base.wide, base.keywords = [d], d.strftime("%B %-d"), True, False, []
         return base
-    date_given = rng is not None
-    if rng:
-        start, end, label = rng
-    else:
-        start = end = today
-        label = "today"
-    wide = (end - start).days > 6
-    n = min((end - start).days + 1, 31)
-    days = [start + timedelta(days=i) for i in range(n)]
-    if len(days) > 1:
-        days = [d for d in days if d.weekday() < 5]            # a week or a month: school days only
-    if wide:
-        days = [d for d in days if d >= today][:5] or days[:5]
+    date_given = rng is not None or len(weekdays_named(q)) > 1
+    days, label, wide = _lunch_days(q, rng, today)
     named = campus_in_text(question)
     saved = campus if campus in ("san_mateo", "hillsborough") else None
     if named:
