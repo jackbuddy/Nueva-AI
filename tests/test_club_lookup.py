@@ -51,4 +51,8 @@ T.check("short questions work: 'clubs saturday'", "No clubs in the catalog meet 
 T.check("school-day check: an LS/MS-only no-classes line is a school day for San Mateo", L._other_division_only("No Classes for LS/MS Students ONLY: LS & MS Admissions Event (All Day)", "san_mateo")
         and not L._other_division_only("No School - All Divisions (Winter Break)", "san_mateo") and not L._other_division_only("No classes (Faculty Work Day)", "san_mateo"))
 T.check("…and a US-only line is a school day for Hillsborough", L._other_division_only("No classes for US students (Exams)", "hillsborough") and not L._other_division_only("No classes for US students (Exams)", "san_mateo"))
+T.check("compound: a club question joined to another topic goes to the model, so every part is answered",
+        C.is_compound("when is the thanksgiving break and what clubs are about robotics, and who is the head of school?")
+        and not C.is_compound("which clubs meet on tuesday and where?") and not C.is_compound("where does the robotics club meet and when?")
+        and not C.is_compound("which clubs meet at lunch?") and not C.is_compound("which clubs meet after school on friday, and where?"))
 T.done()

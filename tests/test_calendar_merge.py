@@ -99,5 +99,17 @@ c2 = game("cal-31", "US Boys Varsity Basketball - Game - Away", "2026-12-01", "1
 check("a different opponent at a different time stays a separate game", len(E.merge_games([c2, s1])) == 2)
 check("the same opponent more than 3 hours apart stays separate (a doubleheader, not a time change)", len(E.merge_games([game("cal-32", "US Boys Basketball Varsity - Game San Mateo - Away", "2026-12-01", "12:00"), s1])) == 2)
 check("a title with no opponent and no matching location is not merged across different times", len(E.merge_games([game("cal-33", "US Boys Varsity Basketball - Game - Home", "2026-12-01", "18:00", "Nueva US Gym"), game("share-aaaaaaaaaaaa-e33", "US Boys Basketball Varsity - Game Hillsdale - Home", "2026-12-01", "19:30", "", side="home", source="calendar_sheet")])) == 2)
+# Dec 5, 2026: the school calendar names a tournament game by the event, MaxPreps by the opponent; one game, shown once with both names kept
+sch = row("sheet-fa56bbf3455e", "US Boys Soccer - Silicon Valley Classic", "2026-12-05", "08:30", None, "")
+mp = row("sheet-2dd22c823d92", "US Boys Soccer - Game Live Oak", "2026-12-05", "08:30", None, "")
+o = E.merge_games([sch, mp])
+check("a tournament-named game and the opponent-named copy of it are one game", len(o) == 1 and o[0]["metadata"]["summary"] == "US Boys Soccer - Game Live Oak", str(o))
+check("... and the tournament name is kept as a note", o and "Silicon Valley Classic" in (o[0]["metadata"].get("description") or ""), str(o))
+check("the girls' tournament game is not merged with the boys' game", len(E.merge_games([sch, row("x", "US Girls Soccer - Game Ann Sobrato", "2026-12-05", "08:30")])) == 2)
+check("a dash inside parentheses is part of the team ('MS (5th/6th - JVA)')", E._team_full("MS (5th/6th - JVA) Boys' Basketball - Game Crystal") != E._team_full("MS (7th/8th - JVA) Boys' Basketball - Game Crystal"))
+check("'Prep' and 'Preparatory' name one opponent", len(E.merge_games([row("a1", "US Boys Soccer - Game Summit Prep - Away", "2026-12-17", "15:30", home_away="away"),
+                                                             row("a2", "US Boys Soccer - Game Summit Preparatory - Away", "2026-12-17", "15:30", home_away="away")])) == 1)
+check("... also with an extra word on one side ('Latino College Prep' / 'Latino College Preparatory Academy')",
+      len(E.merge_games([row("b1", "US Girls Soccer - Game Latino College Prep - Away", "2027-01-08", "15:30"), row("b2", "US Girls Soccer - Game Latino College Preparatory Academy - Away", "2027-01-08", "15:30")])) == 1)
 print(f"{fails} failure(s)")
 raise SystemExit(1 if fails else 0)

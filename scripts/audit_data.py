@@ -527,7 +527,7 @@ def audit_bell(A: Audit, S: Sources):
         A.check(g, f"{k}/{k + 4} {a[0]}-{a[1].split(' ')[0]}" in prompt, f"system prompt block time for Blocks {k}/{k + 4} does not match {want[k]}")
     A.check(g, "3:10 PM" in prompt and "12:00 or 12:30" in prompt, "system prompt lunch/end of day differ")
     for f in ("intent.py", "rag.py", "followup.py"):
-        src = (ROOT / f).read_text()
+        src = (ROOT / "backend" / f).read_text()
         for t in re.findall(r"\b(?:8:(?!55)\d\d|9:\d\d|10:(?!10|15)\d\d)\s*(?:-|to)\s*\d+:\d\d\b", src):
             A.check(g, False, f"{f} hard-codes a time range {t!r} that is not a confirmed bell time")
     if S.db is None:

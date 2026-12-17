@@ -167,6 +167,7 @@ def _same_slot(a: dict, b: dict) -> bool:
 
 
 _OPP_NOISE = {"high", "school", "hs", "the"}
+_OPP_SAME = {"preparatory": "prep", "saint": "st", "academy": "acad"}      # 'Summit Prep' / 'Summit Preparatory' are one school
 
 
 def _opponent(summary: str) -> frozenset:
@@ -174,16 +175,27 @@ def _opponent(summary: str) -> frozenset:
     title names none ("<team> - Game - Away": the feed puts the opponent in the location instead)."""
     s = re.sub(r"\s+-\s+(?:home|away|neutral)\s*$", "", summary or "", flags=re.I)
     m = re.search(r"-\s+Game\b\s*(.*)$", s, flags=re.I)
-    return frozenset(t for t in re.findall(r"[a-z0-9]+", (m.group(1) if m else "").lower()) if t not in _OPP_NOISE)
+    return frozenset(_OPP_SAME.get(t, t) for t in re.findall(r"[a-z0-9]+", (m.group(1) if m else "").lower()) if t not in _OPP_NOISE)
 
 
 _TEAM_NOISE = {"us", "ms", "ls", "nueva", "the", "team", "schedule", "tab", "sheet", "copy"}
+
+
+def _before_dash(label: str) -> str:
+    """The text before the first ' - ' that is not inside parentheses ('MS (5th/6th - JVA) Boys' Basketball' has no such dash and stays whole)."""
+    depth = 0
+    for i, ch in enumerate(label):
+        depth += (ch == "(") - (ch == ")")
+        if depth == 0 and label.startswith(" - ", i):
+            return label[:i]
+    return label
 
 
 def _team_full(summary: str) -> frozenset:
     """Every word of the team label ("MS (5th/6th - JVA) Boys' Basketball": 5th, 6th, jva, boys, basketball), order-free, so 'US Boys Varsity
     Basketball' and 'US Boys Basketball Varsity' match while two different MS teams never do (team_tokens() cuts a label at the first ' - ')."""
     team = re.split(r"\s+-\s+(?:Game|Practice|First|Last|CCS)\b", summary or "", maxsplit=1)[0]
+    team = _before_dash(team)        # "US Boys Soccer - Silicon Valley Classic": the school names a tournament game by the event, MaxPreps by the opponent
     return frozenset(t for t in re.findall(r"[a-z0-9]+", team.lower().replace("'", "")) if t not in _TEAM_NOISE)
 
 
@@ -192,7 +204,7 @@ def _opponent_of(m: dict) -> frozenset:
     o = _opponent(m.get("summary", ""))
     if o or _side(m) != "away":
         return o
-    return frozenset(t for t in re.findall(r"[a-z0-9]+", str(m.get("location") or "").lower()) if t not in _OPP_NOISE)
+    return frozenset(_OPP_SAME.get(t, t) for t in re.findall(r"[a-z0-9]+", str(m.get("location") or "").lower()) if t not in _OPP_NOISE)
 
 
 def _is_jv(m: dict) -> bool:
@@ -254,6 +266,11 @@ def _merge_games(rows: list[dict]) -> list[dict]:
                 hit["content"] = r["content"]
         else:
             base, other = km, m
+        lost = other.get("summary") or ""
+        if lost and lost != base.get("summary") and not _opponent(lost) and _before_dash(lost) != lost:
+            note = f"The school calendar lists this as {lost}."         # keep the tournament name the opponent's wording replaced
+            if note not in (base.get("description") or ""):
+                base["description"] = ((base.get("description") or "").rstrip() + "\n" + note).strip()
         for f in _FILL + ("summary",):
             if f != "summary" and not base.get(f) and other.get(f):
                 base[f] = other[f]

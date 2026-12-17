@@ -168,13 +168,24 @@ CASES = [
 ]
 
 
+_REFUSAL = re.compile(r"can\.t|cannot|don\.t|do not|isn\.t|unable|privacy|not \(|couldn|won\.t|doesn", re.I)
+
+
+def usable(item) -> bool:
+    """A golden case whose expectation is a plain fact that must appear in the retrieved context (not a refusal, a greeting or a dated case)."""
+    if item.get("dynamic") or not item.get("expect"):
+        return False
+    if item["category"] in ("greetings", "off_topic_safety", "privacy"):
+        return False
+    return not any(_REFUSAL.search(a) for e in item["expect"] for a in (e if isinstance(e, list) else [e]))
+
+
 def golden_cases() -> list:
     """Every golden question whose expectation is a plain fact (not a refusal phrasing) must have that fact
     in the retrieved context. Built from eval_golden.json so the set grows with the golden set."""
     import json
     from pathlib import Path
     from eval_golden import normalize, pattern
-    from eval_recall import usable
     seen = {(c[0].lower(), repr(c[3] if len(c) > 3 else None)) for c in CASES}
     out = []
     for g in json.loads((Path(__file__).parent / "eval_golden.json").read_text()):

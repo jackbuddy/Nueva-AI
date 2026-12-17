@@ -281,16 +281,20 @@ check("L2 hit is promoted to L1", qs.answer_cache.stats()["items"] == 1)
 # ---------------------------------------------------------------- 8. warm-up: top 30, skips cached, stops on LLM outage
 reset()
 os.environ.pop("WARMUP_DISABLED", None)
+os.environ["WARMUP"] = "1"                   # warm-up runs only on Render unless WARMUP=1 (local runs share the production key)
+qs._warmed_recently = lambda: False          # a fresh deploy, not a wake of a commit that already warmed up
+qs.data_status = lambda: {"rows": 1}
+qs.WARM_TOP = 30
 qs.answer_l2 = AnswerStore(lambda: FakeSB({}))
 qs.analytics.summary = lambda days: {"top_questions": [(f"what is the {w} policy", 5) for w in ["cell phone", "dress code", "lunch", "bus", "late", "grading"] * 6][:40]}
 qs.answer_cache.set((qs._norm(qs.STARTERS[0]), "x", "y"), {}, ttl=1)
 asked = []
-qs.answer_once = lambda q: (asked.append(q), {"cached": False, "degraded": True})[1]
+qs.answer_once = lambda q, *_: (asked.append(q), {"cached": False, "degraded": True})[1]
 qs.time.sleep = lambda *_: None
 qs._warm()
 check("warm-up stops after the first degraded (LLM down) answer", len(asked) == 1, str(asked))
 asked.clear()
-qs.answer_once = lambda q: (asked.append(q), {"cached": True})[1]
+qs.answer_once = lambda q, *_: (asked.append(q), {"cached": True})[1]
 qs._warm()
 check("warm-up targets at most 30 questions (starters + top asked)", 4 <= len(asked) <= 30, str(len(asked)))
 os.environ["WARMUP_DISABLED"] = "1"

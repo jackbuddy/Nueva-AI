@@ -58,7 +58,12 @@ const post = (path, body) => json(path, { method: 'POST', headers: { 'content-ty
     const team = parseTeam(e.summary); if (!team) continue;
     const k = [e.event_date, e.start_time, teamCanon(team.key), e.home_away || ''].join('|'); (games.get(k) ?? games.set(k, []).get(k)).push(e.summary);
   }
-  const dupGames = [...games.values()].filter((l) => l.length > 1);
+  // two different named opponents at one time are two listings the source itself makes (a team sheet with two games at 4 pm), not one game
+  // under two wordings: only titles whose opponents are missing or overlap count
+  const opp = (s) => new Set(((s.replace(/\s+-\s+(home|away|neutral)\s*$/i, '').match(/-\s+Game\b\s*(.*)$/i) || [, ''])[1].toLowerCase().match(/[a-z0-9]+/g) || [])
+    .filter((t) => !['high', 'school', 'hs', 'the'].includes(t)).map((t) => ({ preparatory: 'prep', saint: 'st', academy: 'acad' })[t] ?? t));
+  const distinct = (a, b) => { const x = opp(a), y = opp(b); return x.size > 0 && y.size > 0 && ![...x].some((t) => y.has(t)); };
+  const dupGames = [...games.values()].filter((l) => l.length > 1 && l.some((a, i) => l.some((b, j) => j > i && !distinct(a, b))));
   check('calendar: the same game is not listed under two wordings', dupGames.length === 0, JSON.stringify(dupGames.slice(0, 2)));
   check('calendar: every day record has a known shape', Object.values(j?.days ?? {}).every((d) => typeof d === 'object'));
   const bad = await json('/api/calendar?from=abc&to=2026-12-31'); check('calendar: a bad date is a 4xx, never a 500', bad.r.status >= 400 && bad.r.status < 500, bad.r.status);

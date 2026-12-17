@@ -173,6 +173,16 @@ def is_club_question(q: str) -> bool:
     return bool(CLUB_WORD.search(q)) and not OPINION.search(q)
 
 
+# "When is Thanksgiving break, what clubs are about robotics, and who is the head of school?" asks three things: the catalog can answer only the club
+# part, so a club question joined to another topic goes to retrieval and the model, which answer all of it
+SECOND_PART = re.compile(r"\?.+\?|,\s*(?:and\s+)?(?:who|what|when|where|which|how)\b|\band\s+(?:who|what|when|where|which|how)\s+(?:is|are|was|does|do)\b", re.I)
+OTHER_TOPIC = re.compile(r"\b(break|vacation|holidays?|head of school|principal|dean|menu|tuition|admissions?|polic(?:y|ies)|bell schedule|finals|exams?)\b", re.I)
+
+
+def is_compound(q: str) -> bool:
+    return bool(SECOND_PART.search(q) and OTHER_TOPIC.search(q))
+
+
 # ---------------------------------------------------------------- answers
 def _day_head(label: str, d: date | None) -> str:
     if d is None:
@@ -250,7 +260,7 @@ def one_answer(q: str, club: dict) -> dict:
 def club_answer(query: str, today: date, clubs: list[dict], no_class=None) -> dict | None:
     """The answer dict {answer, kind, suggestions, sources}, or None to let retrieval and the model answer."""
     q = _norm(query)
-    if not clubs or not is_club_question(q):
+    if not clubs or not is_club_question(q) or is_compound(q):
         return None
     club = find_club(q, clubs)
     if club and LEADERS.search(q):
