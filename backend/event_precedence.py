@@ -212,6 +212,11 @@ def _is_jv(m: dict) -> bool:
     return bool(re.search(r"\b(jv|junior varsity)\b", str(m.get("summary") or ""), re.I))
 
 
+def _names_level(m: dict) -> bool:
+    """The title says varsity or JV (a copy that names the level wins over one that leaves it out)."""
+    return _is_jv(m) or "varsity" in _team_full(m.get("summary", ""))
+
+
 def _side(m: dict) -> str:
     v = str(m.get("home_away") or "").lower()
     return v if v in ("home", "away") else ""
@@ -224,10 +229,15 @@ def _same_game(a: dict, b: dict) -> bool:
     if a.get("event_date") != b.get("event_date") or a.get("kind") != "game" or b.get("kind") != "game":
         return False
     ta, tb = _team_full(a.get("summary", "")), _team_full(b.get("summary", ""))
-    if not ta or ta != tb or _is_jv(a) != _is_jv(b):
+    if not ta or not tb or _is_jv(a) != _is_jv(b):
         return False
-    oa, ob = _opponent_of(a), _opponent_of(b)
     ta0, tb0 = _mins(a.get("start_time")), _mins(b.get("start_time"))
+    if ta != tb:
+        # a team sheet tab sometimes lists the varsity game without its level ('US Boys Basketball - Game Pinewood'): that is the varsity game
+        # when it starts at the same minute (a level-less row at another time could be the JV game, so it is left alone)
+        if ta ^ tb != {"varsity"} or ta0 is None or ta0 != tb0:
+            return False
+    oa, ob = _opponent_of(a), _opponent_of(b)
     if ta0 is not None and tb0 is not None and ta0 != tb0:
         # two sources can disagree on the time of one game (the school feed was changed, the team sheet was not). That is still one game when both
         # clearly name the same opponent within a few hours; a game with no opponent in its title is not merged across different times (it could be another game)
@@ -258,8 +268,9 @@ def _merge_games(rows: list[dict]) -> list[dict]:
             continue
         first_idx[id(hit)] = min(first_idx[id(hit)], i)
         km = hit["metadata"]
-        better = bool(_opponent(m.get("summary", ""))) and not _opponent(km.get("summary", ""))
-        if better or (bool(_opponent(m.get("summary", ""))) == bool(_opponent(km.get("summary", ""))) and _stamp(r) > _stamp(hit)):
+        rank_m = (bool(_opponent(m.get("summary", ""))), _names_level(m))          # the copy naming the opponent wins, then the one naming the level
+        rank_k = (bool(_opponent(km.get("summary", ""))), _names_level(km))
+        if rank_m > rank_k or (rank_m == rank_k and _stamp(r) > _stamp(hit)):
             base, other = dict(m), km
             hit["chunk_id"], hit["metadata"] = r.get("chunk_id"), base
             if "content" in r:

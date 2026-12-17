@@ -111,5 +111,14 @@ check("'Prep' and 'Preparatory' name one opponent", len(E.merge_games([row("a1",
                                                              row("a2", "US Boys Soccer - Game Summit Preparatory - Away", "2026-12-17", "15:30", home_away="away")])) == 1)
 check("... also with an extra word on one side ('Latino College Prep' / 'Latino College Preparatory Academy')",
       len(E.merge_games([row("b1", "US Girls Soccer - Game Latino College Prep - Away", "2027-01-08", "15:30"), row("b2", "US Girls Soccer - Game Latino College Preparatory Academy - Away", "2027-01-08", "15:30")])) == 1)
+# Dec 16, 2026: the coach's sheet listed the Dec 8 varsity game a second time with no level; it sorted ahead of JV as a separate team
+vs = row("c1", "US Boys Basketball Varsity - Game Pinewood - Away", "2026-12-08", "17:30", home_away="away")
+nl = row("c2", "US Boys Basketball - Game Pinewood - Away", "2026-12-08", "17:30", home_away="away")
+jv = row("c3", "US Boys Basketball JV - Game Pinewood - Away", "2026-12-08", "16:00", home_away="away")
+o = E.merge_games([nl, vs, jv])
+check("a level-less copy at the varsity game's minute merges into the varsity game, which keeps its level", len(o) == 2 and sorted(x["metadata"]["summary"] for x in o) == sorted([vs["metadata"]["summary"], jv["metadata"]["summary"]]), str([x["metadata"]["summary"] for x in o]))
+check("a level-less row at another time is not merged into the varsity game", len(E.merge_games([vs, row("c4", "US Boys Basketball - Game Pinewood - Away", "2026-12-08", "16:00", home_away="away")])) == 2)
+check("a level-less row never merges into the JV game", len(E.merge_games([jv, row("c5", "US Boys Basketball - Game Pinewood - Away", "2026-12-08", "16:00", home_away="away")])) == 2)
+check("the girls' level-less row does not merge into the boys' varsity game", len(E.merge_games([vs, row("c6", "US Girls Basketball - Game Pinewood - Away", "2026-12-08", "17:30", home_away="away")])) == 2)
 print(f"{fails} failure(s)")
 raise SystemExit(1 if fails else 0)
